@@ -1,0 +1,41 @@
+import {request} from './bili.js';
+import {playable, normalize, validId} from './catalog.js';
+import {ordered} from './queue.js';
+
+// Account APIs are read-only and only requested when their page is opened.
+export async function library(r, signal) {
+  if (r.name === 'queue' || r.name === 'recent') {
+    const order = r.name === 'queue' && r.order === 'oldest' ? 'oldest' : 'newest';
+    const local = ordered(JSON.parse(localStorage[r.name] || '[]'),order);
+    const start = (r.page - 1) * 16;
+    return {items:local.slice(start, start + 16), more:local.length > start + 16, first:local[0], order};
+  }
+  if (r.name === 'following') {
+    const data = await request('/x/polymer/web-dynamic/v1/feed/all', {type:'video', offset:r.offset}, signal);
+    const items = [];
+    for (const post of data.items || []) {
+      const archive = post.modules?.module_dynamic?.major?.archive;
+      if (!validId(archive?.bvid)) continue;
+      const author = post.modules.module_author;
+      items.push(normalize({...archive, author:author?.name, pubdate:author?.pub_ts, duration:archive.duration_text}));
+    }
+    return {items, more:data.has_more && data.offset, offset:data.offset};
+  }
+  if (r.name === 'later') {
+    const data = await request('/x/v2/history/toview/web', {pn:r.page, ps:16}, signal);
+    const list = data.list || [];
+    const start = list.length > 16 ? (r.page-1)*16 : 0;
+    return {items:playable(list.slice(start, start+16)), more:r.page*16 < data.count};
+  }
+  if (r.name === 'fav') {
+    const user = await request('/x/web-interface/nav', {}, signal);
+    if (!user.isLogin) throw new Error('请先登录 B 站');
+    const {list} = await request('/x/v3/fav/folder/created/list-all', {up_mid:user.mid}, signal);
+    if (!list?.length) return {items:[]};
+    const folder = list.find(f => String(f.id) === r.folder) || list[0];
+    const data = await request('/x/v3/fav/resource/list', {media_id:folder.id, pn:r.page, ps:16}, signal);
+    return {items:playable(data.medias || []), folders:list, folder:folder.id, more:data.has_more,
+      native:'https://space.bilibili.com/' + user.mid + '/favlist?fid=' + folder.id};
+  }
+  return {items:[]};
+}

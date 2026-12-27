@@ -1,0 +1,22 @@
+// Navigation and settings share this registry. Group-less features live inside
+// the watch page; no module startup hooks or background polling are needed.
+export const features = {
+  home:      {label:'推荐', group:'发现', required:true},
+  hot:       {label:'热门', group:'发现'},
+  following: {label:'关注动态', group:'发现', hint:'读取已关注的 UP 主投稿'},
+  recent:    {label:'播放记录', group:'我的', hint:'仅在本机保存最近 80 个视频的进度'},
+  queue:     {label:'本地清单', group:'我的', hint:'保存书签，按加入顺序连播视频或音频'},
+  later:     {label:'稍后再看', group:'我的', hint:'读取 B 站列表'},
+  fav:       {label:'我的收藏', group:'我的', hint:'读取 B 站收藏夹'},
+  related:   {label:'相关推荐', hint:'在播放页手动展开'},
+  comments:  {label:'热门评论', hint:'在播放页手动展开'},
+  listen:    {label:'只听模式', hint:'切换到独立的音频播放器'}
+};
+
+export const navigation = Object.groupBy(
+  Object.keys(features).filter(key => features[key].group), key => features[key].group
+);
+export const pages = {
+  ...Object.fromEntries(Object.values(navigation).flat().map(key => [key, features[key].label])),
+  search:'搜索结果', settings:'偏好设置', watch:'视频'
+};

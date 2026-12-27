@@ -1,0 +1,128 @@
+import {cover, link, original} from './catalog.js';
+import {setLink} from './navigation.js';
+
+export const $ = selector => document.querySelector(selector);
+export function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+export function anchor(label, href, cls) {
+  const a = el('a', cls, label);
+  setLink(a, href);
+  return a;
+}
+export function button(label, fn, cls) {
+  const b = el('button', cls, label);
+  b.onclick = fn;
+  return b;
+}
+const paths = {
+  plus:'M12 5v14M5 12h14',
+  home:'M3 10 12 3l9 7v10H3z M9 20v-7h6v7',
+  hot:'M13 2C16 9 5 9 7 15c-2-1-2-3-2-4-5 11 12 15 15 5 1-4-2-9-7-14Z M12 21c-3-2-1-5 1-7 3 4 2 6-1 7Z',
+  following:'M4 10c6 0 10 4 10 10M4 4c9 0 16 7 16 16M7 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  later:'M21 12a9 9 0 1 1-9-9M12 7v6l3 2M19 2v6m-3-3h6',
+  recent:'M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v6l4 2',
+  fav:'M12 3l3 6 6.5 1-4.7 4.6L18 21l-6-3.1L6 21l1.2-6.4L2.5 10 9 9z',
+  queue:'M5 4h14v17l-7-5-7 5z', add:'M5 4h14v17l-7-5-7 5zM9 10h6m-3-3v6',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+  settings:'M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0m5 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  external:'M7 17 18 6M8 6h10v10', refresh:'M4 10a8 8 0 0 1 14-3l2 2m0-5v5h-5M20 14a8 8 0 0 1-14 3l-2-2m0 5v-5h5',
+  listen:'M3 16v-4a9 9 0 0 1 18 0v4M3 14h4v7H3zm14 0h4v7h-4z',
+  user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0Z',
+  play:'M4 5h16v14H4z M10 9l5 3-5 3Z',
+  left:'m15 6-6 6 6 6', right:'m9 6 6 6-6 6'
+};
+export function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', paths[name]);
+  svg.append(p);
+  return svg;
+}
+let toastId;
+export function toast(message) {
+  const box = $('#toast');
+  box.textContent = message;
+  box.hidden = false;
+  clearTimeout(toastId);
+  toastId = setTimeout(() => {box.hidden = true;}, 2400);
+}
+export function time(n) {
+  const minutes = Math.floor(n/60);
+  return (minutes >= 60 ? Math.floor(minutes/60) + ':' : '') + String(minutes%60).padStart(2, '0') + ':' + String(Math.floor(n%60)).padStart(2, '0');
+}
+export function count(n) {
+  if (n >= 1e8) return +(n / 1e8).toFixed(1) + '亿';
+  if (n >= 1e4) return +(n / 1e4).toFixed(1) + '万';
+  return String(n);
+}
+export const readList = key => JSON.parse(localStorage[key] || '[]');
+export function remember(key, video) {
+  const next = readList(key).filter(v => v.id !== video.id);
+  localStorage[key] = JSON.stringify([video, ...next].slice(0, key === 'queue' ? 300 : 80));
+}
+export function saveButton(video, full, onRemove) {
+  const btn = button('', () => {
+    const list = readList('queue');
+    const isSaved = list.some(x => x.id === video.id);
+    if (isSaved) {
+      localStorage.queue = JSON.stringify(list.filter(x => x.id !== video.id));
+      onRemove?.();
+    } else remember('queue', video);
+    update(!isSaved);
+    toast(isSaved ? '已从本地清单移除' : '已加入本地清单');
+  }, full ? 'pill' : 'save');
+  function update(saved) {
+    btn.title = saved ? '从本地清单移除' : '加入本地清单';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', saved);
+    btn.replaceChildren(icon(saved ? 'queue' : 'add'));
+    if (full) btn.append(saved ? '已加入' : '存入清单');
+  }
+  update(readList('queue').some(v => v.id === video.id));
+  return btn;
+}
+export function card(v, opts, onRemove) {
+  const box = el('article', 'card');
+  const watch = {id:v.id, p:v.p || 1, t:Math.floor(v.t || 0)};
+  const href = opts.takeover.watch === false ? original({...watch, name:'watch'}) : link('watch', watch);
+  const a = anchor('', href);
+  a.title = v.title;
+  const thumb = el('div','thumb');
+  const src = cover(v.pic);
+  if (src) {
+    const img = el('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.src = src;
+    thumb.append(img);
+  }
+  if (v.duration) thumb.append(el('span', 'duration', time(v.duration)));
+  if (v.t && v.duration) {
+    const bar = el('div', 'progress');
+    bar.style.width = Math.min(100, v.t / v.duration * 100) + '%';
+    thumb.append(bar);
+  }
+  const details = el('div', 'meta');
+  details.append(el('span', 'author', v.author));
+  if (v.t) details.append(el('span', '', '上次 ' + time(v.t)));
+  else if (v.views != null) details.append(el('span', '', count(v.views) + ' 播放'));
+  a.append(thumb, el('h3','',v.title), details);
+  box.append(a);
+  if (opts.modules.queue !== false) box.append(saveButton(v, false, onRemove));
+  return box;
+}
+export async function listen({id, p=1, t, volume, rate, list}) {
+  const params = new URLSearchParams({id, p});
+  for (const [key, value] of Object.entries({t, volume, rate, list})) if (value != null) params.set(key, value);
+  const key = 'handoff:' + (await chrome.tabs.getCurrent()).id;
+  await chrome.storage.session.set({[key]:{params:params.toString(), expires:Date.now()+30000}});
+  location.replace('player.html');
+}

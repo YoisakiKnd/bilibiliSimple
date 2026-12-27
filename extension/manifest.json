@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Bilibili Simple · 轻站",
+  "description": "轻量 B 站前端：推荐、热门、搜索、关注动态、个人片库与播放。按需开启评论、相关推荐和纯音频模式。",
+  "version": "0.4.1",
+  "minimum_chrome_version": "123",
+  "icons": {"16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png"},
+  "action": { "default_title": "打开轻站 · 在原版视频页点击可切换只听" },
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "web_accessible_resources": [{
+    "resources": ["app.html", "player.html"],
+    "matches": ["https://www.bilibili.com/*", "https://search.bilibili.com/*"]
+  }],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; frame-ancestors https://www.bilibili.com https://search.bilibili.com"
+  },
+  "permissions": ["activeTab", "scripting", "storage", "declarativeNetRequestWithHostAccess"],
+  "host_permissions": [
+    "https://www.bilibili.com/*",
+    "https://search.bilibili.com/*",
+    "https://*.hdslb.com/*",
+    "https://api.bilibili.com/*",
+    "https://*.bilivideo.com/*",
+    "https://*.bilivideo.cn/*",
+    "https://*.bilivideo.net/*"
+  ],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+L" }
+    }
+  }
+}
