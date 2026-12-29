@@ -2,6 +2,10 @@ import { request, parseInput } from './bili.js';
 
 import {pages} from './features.js';
 export const validId = id => /^(BV[\da-zA-Z]{10}|av\d+)$/i.test(id);
+export function liveRoom(input) {
+  const room = String(input || '').trim().match(/^(?:https?:\/\/live\.bilibili\.com\/(?:blanc\/)?)?([1-9]\d{0,11})\/?(?:[?#].*)?$/i);
+  return room?.[1] || '';
+}
 const positive = n => Number.isSafeInteger(+n) && +n > 0 ? +n : 1;
 export function link(name, params = {}) {
   const query = new URLSearchParams(params).toString();
@@ -17,6 +21,7 @@ export function route(hash) {
     return {name:'watch', id, p:positive(p), t:Math.max(0, t)};
   }
   if (url.hostname === 'search.bilibili.com') name = 'search';
+  if (name === 'live') return {name,room:liveRoom(q.get('room')),order:q.get('order') || ''};
   if (!Object.hasOwn(pages, name)) name = 'home';
   if (name === 'watch' && !validId(q.get('id'))) throw new Error('视频编号无效');
   if (name === 'space' && !/^[1-9][0-9]{0,19}$/.test(q.get('mid'))) throw new Error('UP 主编号无效');
@@ -34,6 +39,10 @@ export function route(hash) {
 // lives in the tab's history, not in the query string.
 export function publicUrl(r, audio = false) {
   const url = new URL('https://www.bilibili.com/');
+  if (r.name === 'live') {
+    url.hash = link('live',r.room ? {room:liveRoom(r.room)} : r.order ? {order:r.order} : {});
+    return url.href;
+  }
   if (r.name === 'watch') {
     if (!validId(r.id)) throw new Error('视频编号无效');
     url.pathname = '/video/' + r.id + '/';
@@ -61,6 +70,7 @@ export function publicUrl(r, audio = false) {
   return url.href;
 }
 export function original(r) {
+  if (r.name === 'live') return 'https://live.bilibili.com/' + liveRoom(r.room);
   const url = new URL({
     hot:'https://www.bilibili.com/v/popular/all/', following:'https://t.bilibili.com/',
     search:'https://search.bilibili.com/' + (r.users ? 'upuser' : 'all'), later:'https://www.bilibili.com/watchlater/',

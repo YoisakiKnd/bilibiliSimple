@@ -1,7 +1,7 @@
 // Runs only in the top document, in the extension's isolated world.
 (() => {
   const watch = /^\/video\/(BV[\da-z]{10}|av\d+)\/?$/i;
-  const local = /^#(home|hot|following|recent|queue|later|fav|settings|space|account)(\?|$)/;
+  const local = /^#(home|live|hot|following|recent|queue|later|fav|settings|space|account)(\?|$)/;
   function supported(url) {
     if (url.searchParams.get('bs_original') === '1') return false;
     if (url.origin === 'https://search.bilibili.com') return /^\/(all|video|upuser)\/?$/.test(url.pathname);
@@ -112,7 +112,35 @@
     if (result.code !== 0) return {error:result.message || '提交失败，请在原版确认账号状态'};
     return {ok:true};
   }
+  // Live APIs allow www.bilibili.com through CORS. No extra host access or
+  // general-purpose URL proxy: only the local live screen can ask for these.
+  async function readLive({action,room,qn}) {
+    const endpoints = {
+      index:['xlive/web-interface/v1/index/getList',{platform:'web'}],
+      following:['xlive/web-ucenter/v1/xfetter/GetWebList',{page:1,page_size:30}],
+      info:['room/v1/Room/get_info',{room_id:room}],
+      messages:['xlive/web-room/v1/dM/gethistory',{roomid:room}],
+      chat:['xlive/web-room/v1/index/getDanmuInfo',{id:room,type:0}],
+      play:['xlive/web-room/v2/index/getRoomPlayInfo',{room_id:room,protocol:'0,1',format:'0,1,2',codec:'0,1',qn,platform:'web',ptype:8}]
+    };
+    if (!Object.hasOwn(endpoints,action) || (!['index','following'].includes(action) && !/^[1-9]\d{0,11}$/.test(room)) ||
+        (action === 'play' && !/^\d{1,5}$/.test(qn))) return {error:'直播参数无效'};
+    const [path,params] = endpoints[action];
+    const response = await fetch('https://api.live.bilibili.com/'+path+'?'+new URLSearchParams(params),{
+      credentials:'include',redirect:'error',signal:AbortSignal.timeout(10000)
+    });
+    const {code,message,data} = await response.json();
+    if (code === -101) return {error:'请先在原版 B 站登录'};
+    if (code === -352 || code === -799) return {error:'B 站暂时限制了访问，请稍后重试'};
+    return code === 0 && data ? {data} : {error:message || '暂无直播信息'};
+  }
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (message?.type === 'light-live') {
+      if (sender.id !== chrome.runtime.id || sender.url?.split('#')[0] !== chrome.runtime.getURL('app.html') ||
+          location.hostname !== 'www.bilibili.com' || !location.hash.startsWith('#live')) return;
+      readLive(message).then(respond,()=>respond({error:'直播接口暂不可用，请稍后重试'}));
+      return true;
+    }
     if (message?.type === 'light-submit') {
       if (sender.id !== chrome.runtime.id || sender.url?.split('#')[0] !== chrome.runtime.getURL('app.html') ||
           location.hostname !== 'www.bilibili.com' || !forms.has(message.action)) return;

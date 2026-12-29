@@ -70,7 +70,7 @@ try {
       const key = (audio ? 'audio/' : 'video/') + q.get('cid');
       loads.push(key);
       const url = 'https://cdn.bilivideo.com/' + key;
-      return json(audio ? {dash:{audio:[{baseUrl:url}]}} : {durl:[{url}],format:'mp4',quality:64});
+      return json(audio ? {dash:{audio:[{baseUrl:url}]}} : {durl:[{url,backup_url:[url+'?backup=1']}],format:'mp4',quality:64});
     }
     return req.abort();
   });
@@ -208,6 +208,15 @@ try {
   await p.click('.card a');
   await p.waitForFunction(() => document.querySelector('video')?.currentTime >= 6);
   assert.equal(page.url(),'https://www.bilibili.com/video/BV0000000001/?p=2&t=6');
+  await p.$eval('video',v=>{v.currentTime=9;});
+  await p.waitForFunction(()=>document.querySelector('video').currentTime >= 9);
+  await p.$eval('video',v=>v.dispatchEvent(new Event('error')));
+  await p.waitForFunction(()=>{const v=document.querySelector('video');return v.currentSrc.endsWith('?backup=1') && v.currentTime>=9;});
+  await p.$eval('video',v=>v.dispatchEvent(new Event('error')));
+  await p.waitForSelector('.video-retry');
+  await p.$eval('.video-retry',b=>b.scrollIntoView({block:'center'}));
+  await p.click('.video-retry');
+  await p.waitForFunction(()=>{const v=document.querySelector('video');return !v.currentSrc.includes('backup') && v.currentTime>=9;});
   assert.deepEqual(errors,[]);
   console.log('PASS: order, no prefetch, parts, cross-video, list end, video/audio handoff, timer, stop mode, shared UI, theme sync');
 } finally { await browser.close(); }

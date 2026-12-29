@@ -1,7 +1,7 @@
 import {parseInput} from './bili.js';
 import {embedded, navigate, setLink} from './navigation.js';
 import {pages, navigation as groups} from './features.js';
-import {link, original} from './catalog.js';
+import {link, liveRoom, original} from './catalog.js';
 import {$, el, icon, anchor} from './ui.js';
 
 export const opts = await chrome.storage.local.get({takeover:{}, modules:{}, theme:'auto', compact:false, blocked:[]});
@@ -64,6 +64,8 @@ $('header form').onsubmit = event => {
   event.preventDefault();
   const keyword = query.value.trim();
   if (!keyword) return query.focus();
+  const room = liveRoom(keyword);
+  if (room && keyword.includes('/') && opts.modules.live !== false) return navigate(link('live',{room}));
   try {
     const data = parseInput(keyword);
     if (opts.takeover.watch === false) top.location.href = original({...data, name:'watch'});

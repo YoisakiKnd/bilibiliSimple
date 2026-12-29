@@ -54,6 +54,11 @@ chrome.action.onClicked.addListener(async tab => {
   const url = new URL(tab.url || 'about:blank');
   const id = url.pathname.match(/^\/video\/(BV[\da-zA-Z]{10}|av\d+)\/?$/i)?.[1];
   const {modules = {}} = await chrome.storage.local.get('modules');
+  if (url.origin === 'https://live.bilibili.com' && modules.live !== false) {
+    const room = url.pathname.match(/^\/(?:blanc\/)?([1-9]\d{0,11})\/?$/)?.[1];
+    await chrome.tabs.update(tab.id,{url:'https://www.bilibili.com/#live' + (room ? '?room='+room : '')});
+    return;
+  }
   if (url.origin !== 'https://www.bilibili.com' || !id || modules.listen === false) {
     await chrome.tabs.create({url:'https://www.bilibili.com/#home'});
     return;

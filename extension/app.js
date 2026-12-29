@@ -205,6 +205,9 @@ async function render() {
     } else if (r.name === 'settings') {
       const {settings} = await import('./settings.js');
       if (!signal.aborted) settings(main, opts, () => navigation(r));
+    } else if (r.name === 'live') {
+      const {live} = await import('./live.js');
+      if (!signal.aborted) await live(main,r,signal,render);
     } else if (r.name === 'watch') {
       const {watch} = await import('./watch.js');
       if (!signal.aborted) await watch(main, r, opts, signal);

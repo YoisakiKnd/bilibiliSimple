@@ -142,6 +142,8 @@ try {
   await app.waitForSelector('input[name=queue]');
   await app.click('input[name=queue]');
   await app.waitForFunction(() => !document.querySelector('nav a[href$="#queue"]'));
+  // A longer module list can leave the takeover switch behind the sticky header.
+  await app.$eval('input[name=watch]',el=>el.scrollIntoView({block:'center'}));
   await app.click('input[name=watch]');
   await app.waitForSelector('input[name=watch]:enabled:not(:checked)');
   await p.goto(video,{waitUntil:'domcontentloaded'});

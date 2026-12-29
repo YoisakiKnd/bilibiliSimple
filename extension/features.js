@@ -2,6 +2,7 @@
 // the watch page; no module startup hooks or background polling are needed.
 export const features = {
   home:      {label:'推荐', group:'发现', required:true},
+  live:      {label:'直播', group:'发现', hint:'直播分区、常看房间与直播播放器'},
   hot:       {label:'热门', group:'发现'},
   following: {label:'关注动态', group:'发现', hint:'关注的 UP 主投稿、图文和转发'},
   recent:    {label:'播放记录', group:'我的', hint:'本机视频、只听记录和按需读取的 B 站云端历史'},

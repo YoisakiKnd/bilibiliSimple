@@ -7,6 +7,7 @@
     "test:chrome": "node tests/chrome.js",
     "test:app": "node tests/app.js",
     "test:social": "node tests/social-chrome.js",
+    "test:live": "node tests/live-chrome.js",
     "test:upgrade": "node tests/upgrade-chrome.js && node tests/install-chrome.js",
     "pack:zip": "python3 tools/package.py",
     "test:queue": "node tests/queue-chrome.js"

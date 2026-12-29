@@ -275,10 +275,14 @@ export async function watch(main, r, opts, signal) {
   const native = $('#original');
   native.onclick = () => { native.href = original({...r,t:video.currentTime || start}); };
   signal.addEventListener('abort', () => {native.onclick = null;}, {once:true});
-  function unavailable(message) {
-    note.replaceChildren(message + ' ',anchor('用原版播放 ↗',original({...r,t:video.currentTime || start})));
+  function unavailable(message,at,autoplay) {
+    video.onerror = null;
+    const retry = button('重新连接',()=>stream(at,autoplay),'pill video-retry');
+    note.replaceChildren(message + ' ',retry,' ',anchor('用原版播放 ↗',original({...r,t:at})));
   }
   async function stream(at, autoplay) {
+    if (signal.aborted) return;
+    video.onerror = video.onloadedmetadata = null;
     quality.disabled = true;
     note.textContent = '正在连接视频…';
     const requested = quality.value;
@@ -286,7 +290,7 @@ export async function watch(main, r, opts, signal) {
       const data = await request('/x/player/playurl', {bvid:id, cid:page.cid, fnval:1, qn:requested,
         platform:'html5', high_quality:1},signal);
       if (signal.aborted) return;
-      if (data.durl?.length !== 1 || !data.format?.includes('mp4')) return unavailable('没有可用的单文件 MP4。');
+      if (data.durl?.length !== 1 || !data.format?.includes('mp4')) return unavailable('没有可用的单文件 MP4。',at,autoplay);
       const source = data.durl[0];
       const urls = [source.url,...(source.backup_url || [])].filter(url => /^https?:\/\/[a-z0-9.-]+\.bilivideo\.(com|cn|net)\//i.test(url));
       if (![...quality.options].some(o => o.value === String(data.quality))) quality.add(new Option(data.format,data.quality));
@@ -300,13 +304,17 @@ export async function watch(main, r, opts, signal) {
           if (e.name === 'NotAllowedError') note.textContent = '点击视频开始播放';
         });
       };
-      const next = () => {
-        if (!urls.length) return unavailable('视频流不可用。');
+      const next = event => {
+        if (event && video.currentTime > 0) {
+          at = video.currentTime;
+          if (!video.error) autoplay = !video.paused;
+        }
+        if (!urls.length) return unavailable('视频流不可用。',at,autoplay);
         video.src = urls.shift().replace(/^http:/,'https:');
       };
       video.onerror = next;
       next();
-    } catch (e) { if (!signal.aborted) unavailable(e.message); }
+    } catch (e) { if (!signal.aborted) unavailable(e.message,at,autoplay); }
     finally {quality.disabled = false;}
   }
   quality.onchange = () => {
