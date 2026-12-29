@@ -1,0 +1,10 @@
+main { max-width:680px; margin:9vh auto; padding:0 20px; }
+main a,#forget { color:var(--accent); font-size:14px; }
+.surface { padding:var(--inset); }
+p,footer,#folder { color:var(--sub); font-size:14px; overflow-wrap:anywhere; }
+p { margin:8px 0 16px; }
+#local { margin-top:20px; padding:20px 0; border-block:1px solid var(--line); }
+#status { color:var(--accent); margin-top:18px; }
+#status:empty { display:none; }
+#status.error { color:var(--warning); }
+footer { margin:18px 4px; }

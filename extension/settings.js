@@ -1,5 +1,59 @@
-import {el, toast} from './ui.js';
+import {anchor, button, el, toast} from './ui.js';
 import {features} from './features.js';
+import {latestRelease, newer, releases, stagedVersion} from './updates.js';
+
+function updatePanel(box) {
+  const current = chrome.runtime.getManifest().version;
+  const panel = el('section','surface updates');
+  const row = el('div','actions');
+  const actions = el('div','actions');
+  const message = el('div');
+  message.setAttribute('role','status');
+  const manage = button('插件内更新',async () => {
+    const tab = await chrome.tabs.getCurrent();
+    await chrome.tabs.create({url:chrome.runtime.getURL('upgrade.html'),openerTabId:tab.id});
+  },'pill accent manage-update');
+  function external(title,url) {
+    const a = anchor(title,url);
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    return a;
+  }
+  const check = button('检查更新',async () => {
+    check.disabled = true;
+    message.textContent = '正在检查…';
+    try {
+      if (await staged()) return;
+      const latest = await latestRelease();
+      if (newer(latest.value,current)) {
+        message.replaceChildren('发现新版本 v' + latest.value + ' · ',external('下载安装包',latest.url));
+      } else message.textContent = '当前已是最新版本。';
+    } catch { message.textContent = '检查失败，请稍后重试或查看发布页。'; }
+    finally { check.disabled = false; }
+  },'pill check-update');
+  async function staged() {
+    const next = await stagedVersion().catch(() => null);
+    if (!next || !panel.isConnected) return false;
+    const apply = button('确认重新加载',async () => {
+      apply.disabled = true;
+      try {
+        const tab = await chrome.tabs.getCurrent();
+        await chrome.storage.local.set({updateTab:{id:tab.id,expires:Date.now()+60000}});
+        chrome.runtime.reload();
+      } catch {
+        message.textContent = '请在 chrome://extensions/ 手动重新加载轻站。';
+      }
+    },'pill accent apply-update');
+    actions.replaceChildren(apply);
+    message.textContent = '已准备好 v' + next + '。重新加载会中断其他轻站标签页的播放，请先听完或暂停，再确认。';
+    return true;
+  }
+  actions.append(external('发布页',releases + '/latest'),check,manage);
+  row.append(el('strong','','轻站 v' + current),actions);
+  panel.append(row,el('small','','按需检查 GitHub。插件内更新需要授权当前安装目录，确认安装后才会重新加载。'),message);
+  box.append(panel);
+  staged(); // Local file only; never poll GitHub or restart a running player.
+}
 
 export function settings(main, opts, refreshNav) {
   const box = el('section','prefs workspace');
@@ -7,6 +61,7 @@ export function settings(main, opts, refreshNav) {
   const heading = el('div','heading');
   heading.append(el('h1','','偏好设置'));
   box.append(heading);
+  updatePanel(box);
   function group(title, hint) {
     if (title) box.append(el('h2','',title),el('p','',hint));
     const section = el('section','surface');

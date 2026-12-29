@@ -1,7 +1,7 @@
 import {navigate, syncAddress} from './navigation.js';
 import {pages} from './features.js';
 import {link, route, browse, filterVideos} from './catalog.js';
-import {$, el, icon, anchor, button, card, listen} from './ui.js';
+import {$, el, icon, anchor, button, card, listen, time} from './ui.js';
 import {opts, navigation} from './shell.js';
 
 const main = $('main');
@@ -15,7 +15,8 @@ function paging(r, page, values = {}) {
 }
 function pager(r, data) {
   const bar = el('div','pager');
-  if (r.page > 1) bar.append(r.name === 'following' ? button('上一页', () => history.back(),'pill') : anchor('上一页', paging(r, r.page-1),'pill'));
+  const cursor = r.name === 'following' || (r.name === 'recent' && r.order === 'cloud');
+  if (r.page > 1) bar.append(cursor ? button('上一页', () => history.back(),'pill') : anchor('上一页', paging(r, r.page-1),'pill'));
   bar.append(el('span', '', '第 ' + r.page + ' 页'));
   if (data.more) bar.append(anchor('下一页', paging(r, r.page+1, data.offset ? {offset:data.offset} : {}), 'pill next'));
   return bar;
@@ -37,13 +38,17 @@ async function feed(r, signal) {
     sort.onchange = () => navigate(paging(r, 1, {order:sort.value}));
     heading.append(sort);
   }
-  if (r.name === 'recent') {
+  const cloud = r.name === 'recent' && r.order === 'cloud';
+  const audio = r.name === 'recent' && r.order === 'audio';
+  if (audio && opts.modules.listen === false) return navigate('#recent',true);
+  if (r.name === 'recent' && !cloud) {
     const actions = el('div','actions');
     const clear = button('清空记录', () => {
       const cancel = button('取消', () => actions.replaceChildren(clear),'pill');
-      const remove = button('确认清空本机记录', () => {
-        localStorage.removeItem('recent');
-        render();
+      const remove = button(audio ? '确认清空只听记录' : '确认清空本机视频记录', () => {
+        localStorage.removeItem(audio ? 'historyList' : 'recent');
+        if (r.page > 1) navigate(audio ? '#recent?order=audio' : '#recent',true);
+        else render();
       },'pill clear-recent');
       actions.replaceChildren(cancel,remove);
       cancel.focus();
@@ -52,6 +57,17 @@ async function feed(r, signal) {
     heading.append(actions);
   }
   main.replaceChildren(heading);
+  if (r.name === 'recent') {
+    const sources = el('div','sources actions');
+    for (const [key,title] of [['','本机视频'],['audio','只听记录'],['cloud','B 站云端']]) {
+      if (key === 'audio' && opts.modules.listen === false) continue;
+      const tab = anchor(title,key ? link('recent',{order:key}) : '#recent','pill');
+      if (key === r.order) tab.ariaCurrent = 'page';
+      sources.append(tab);
+    }
+    if (cloud) sources.append(el('small','','读取 B 站播放进度，不上传本机记录'));
+    main.append(sources);
+  }
   const grid = el('div', 'grid');
   grid.ariaLabel = pages[r.name];
   for (let i=0;i<8;i++) grid.append(el('div', 'thumb skeleton'));
@@ -59,8 +75,17 @@ async function feed(r, signal) {
   // Keep only this entry's lightweight card metadata, not a second DOM tree.
   const cacheable = ['home','hot','search'].includes(r.name);
   const previous = cacheable && history.state?.feed;
-  const data = previous || await browse(r, signal);
-  if (signal.aborted) return;
+  const data = previous || await browse(r, signal).catch(error => {
+    if (!cloud) throw error;
+    if (signal.aborted) return;
+    const panel = el('section','empty');
+    const login = anchor('登录 B 站','https://passport.bilibili.com/login','pill');
+    login.target = '_blank';
+    login.rel = 'noopener';
+    panel.append(el('p','',error.message),login,button('重试',render,'pill'));
+    grid.replaceWith(panel);
+  });
+  if (signal.aborted || !data) return;
   if (cacheable && !previous) history.replaceState({feed:data},'');
   if (data.native) $('#original').href = data.native;
   if (r.name === 'queue' && data.first) {
@@ -87,10 +112,18 @@ async function feed(r, signal) {
     heading.append(select);
   }
   const items = cacheable || r.name === 'following' ? filterVideos(data.items, opts.blocked) : data.items;
-  grid.replaceChildren(...items.map(v => card(v, opts, r.name === 'queue' ? render : null)));
+  if (audio) {
+    grid.className = 'audio-history';
+    grid.replaceChildren(...items.map(v => {
+      const row = button('',() => listen(v),'audio-entry');
+      row.append(icon('listen'),el('strong','',v.title),el('span','','P' + v.p + ' · ' + time(v.t)),el('span','',v.t ? '继续听' : '重新听'));
+      return row;
+    }));
+  } else grid.replaceChildren(...items.map(v => card(v, opts, r.name === 'queue' ? render : null)));
   if (items.length !== data.items.length) main.append(el('p','notice','本页已过滤 ' + (data.items.length - items.length) + ' 条内容'));
   if (!items.length) {
-    const hint = {queue:'点击视频封面上的书签，把想看的视频留在这台设备。', recent:'你在轻站看过的视频会出现在这里。'};
+    const recent = cloud ? '这一页没有可播放的普通投稿。' : audio ? '还没有只听记录。' : '你在轻站看过的视频会出现在这里。';
+    const hint = {queue:'点击视频封面上的书签，把想看的视频留在这台设备。',recent};
     main.append(el('p','empty',hint[r.name] || '这一页没有找到视频。'));
   }
   if (data.more || r.page > 1) main.append(pager(r, data));

@@ -95,6 +95,7 @@ export function saveButton(video, full, onRemove) {
 export function card(v, opts, onRemove) {
   const box = el('article', 'card');
   const watch = {id:v.id, p:v.p || 1, t:Math.floor(v.t || 0)};
+  if (v.cloud) watch.resume = 'cloud';
   const href = opts.takeover.watch === false ? original({...watch, name:'watch'}) : link('watch', watch);
   const a = anchor('', href);
   a.title = v.title;
@@ -116,7 +117,9 @@ export function card(v, opts, onRemove) {
   }
   const details = el('div', 'meta');
   details.append(el('span', 'author', v.author));
-  if (v.t) details.append(el('span', '', '上次 ' + time(v.t)));
+  if (v.cloud && v.p > 1) details.append(el('span','','P' + v.p));
+  if (v.complete) details.append(el('span','','已看完'));
+  else if (v.t) details.append(el('span', '', '上次 ' + time(v.t)));
   else if (v.views != null) details.append(el('span', '', count(v.views) + ' 播放'));
   a.append(thumb, el('h3','',v.title), details);
   box.append(a);

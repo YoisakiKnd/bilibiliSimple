@@ -23,7 +23,7 @@ export async function watch(main, r, opts, signal) {
   const item = normalize(info);
   const id = item.id;
   const recent = enabled('recent') && readList('recent').find(x => x.id === id && x.p === r.p);
-  const start = r.t || recent?.t || 0;
+  const start = r.fromCloud ? r.t : r.t || recent?.t || 0;
   const video = el('video');
   video.controls = true;
   video.playsInline = true;

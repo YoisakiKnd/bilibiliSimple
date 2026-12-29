@@ -87,8 +87,8 @@
     const state = {lightRoute:data.route, lightUrl:target.href, list:data.list};
     // Starting an audio queue opens a player; switching modes within a
     // video or advancing an audio track just updates that player's entry.
-    const enteringQueue = location.hash.startsWith('#queue') && target.hash === '#listen';
-    const replace = (data.replace && !enteringQueue) || target.href === location.href;
+    const openingAudio = /^(#queue|#recent)/.test(location.hash) && target.hash === '#listen';
+    const replace = (data.replace && !openingAudio) || target.href === location.href;
     history[replace ? 'replaceState' : 'pushState'](state,'',target.href);
   });
   window.addEventListener('popstate',mount);

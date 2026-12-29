@@ -28,7 +28,19 @@ async function syncRules() {
     }]
   });
 }
-chrome.runtime.onInstalled.addListener(syncRules);
+chrome.runtime.onInstalled.addListener(async () => {
+  await syncRules();
+  // A manual reload invalidates the old frame. Restore only the exact
+  // settings tab which requested the reload, never arbitrary media tabs.
+  const {updateTab} = await chrome.storage.local.get('updateTab');
+  if (!updateTab) return;
+  await chrome.storage.local.remove('updateTab');
+  if (Date.now() >= updateTab.expires) return;
+  const tab = await chrome.tabs.get(updateTab.id).catch(() => null);
+  if (tab?.url === 'https://www.bilibili.com/#settings' || tab?.url === chrome.runtime.getURL('app.html#settings')) {
+    await chrome.tabs.reload(tab.id).catch(() => {});
+  }
+});
 chrome.runtime.onStartup.addListener(syncRules);
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message !== 'apply-routes' || sender.id !== chrome.runtime.id) return;

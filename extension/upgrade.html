@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>插件内更新 · 轻站</title>
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="upgrade.css">
+  <script type="module" src="upgrade.js"></script>
+</head>
+<body>
+  <main>
+    <div class="heading"><h1>轻站 · 插件内更新</h1><a href="https://github.com/YoisakiKnd/bilibiliSimple/releases/latest" target="_blank" rel="noopener noreferrer">发布页 ↗</a></div>
+    <section class="surface">
+      <h2 id="version">正在检查版本…</h2>
+      <p id="summary">仅适用于 Chrome 加载的已解压版本。</p>
+      <div id="local" hidden>
+        <strong>安装目录</strong>
+        <p>请选择 Chrome 当前加载的轻站文件夹，里面应有 manifest.json。浏览器会询问读写权限。</p>
+        <div class="actions"><button id="choose" class="pill">选择安装目录</button><span id="folder"></span><button id="forget" hidden>忘记目录</button></div>
+      </div>
+      <p id="status" role="status"></p>
+      <div class="actions">
+        <button class="pill accent" id="apply" hidden>更新并重新加载</button>
+        <button class="pill" id="retry" hidden>重新检查</button>
+      </div>
+    </section>
+    <footer>仅从 YoisakiKnd / bilibiliSimple 的正式发布下载。重新加载会中断播放，请先暂停，更新后刷新旧标签页。</footer>
+  </main>
+</body>
+</html>

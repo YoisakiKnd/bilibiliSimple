@@ -23,6 +23,7 @@ try {
   const view = name => page.waitForFrame(f => f.url().startsWith('chrome-extension://' + ext.id + '/' + name + '.html'));
   let p;
   const loads = [], errors = [], discussion = [];
+  let cloudReads = 0;
   page.setDefaultTimeout(7000);
   page.on('pageerror', e => errors.push(e.message));
   await page.setRequestInterception(true);
@@ -43,6 +44,11 @@ try {
     const q = u.searchParams;
     const id = q.get('bvid');
     const json = data => req.respond({contentType:'application/json',body:JSON.stringify({code:0,data})});
+    if (u.pathname === '/x/web-interface/history/cursor') {
+      cloudReads++;
+      const history = {business:'archive',bvid:list[1].id,page:2};
+      return json({list:[{history,title:'Cloud test',progress:6,duration:15,author_name:'Demo'}]});
+    }
     if (u.pathname.startsWith('/x/v2/reply/')) {
       const item = {mid:1,rpid_str:'111',member:{uname:'Test'},rcount:11,content:{message:'00:03 <b>not markup</b>'}};
       if (u.pathname.endsWith('/main')) {
@@ -184,6 +190,24 @@ try {
   await page.goBack();
   await (await view('app')).waitForSelector('main .empty');
   assert.equal(page.url(),'https://www.bilibili.com/#queue');
+  p = await view('app');
+  await p.click('nav a[href$="#recent"]');
+  await p.click('.sources a[href$="order=audio"]');
+  await p.waitForSelector('.audio-entry');
+  assert.equal(cloudReads,0);
+  await p.click('.audio-entry');
+  p = await view('player');
+  await p.waitForSelector('#play:enabled');
+  await page.goBack();
+  p = await view('app');
+  await p.waitForSelector('.audio-entry');
+  await p.click('.sources a[href$="order=cloud"]');
+  await p.waitForSelector('.grid .card');
+  assert.equal(cloudReads,1);
+  assert.equal(await p.$('.heading button'),null);
+  await p.click('.card a');
+  await p.waitForFunction(() => document.querySelector('video')?.currentTime >= 6);
+  assert.equal(page.url(),'https://www.bilibili.com/video/BV0000000001/?p=2&t=6');
   assert.deepEqual(errors,[]);
   console.log('PASS: order, no prefetch, parts, cross-video, list end, video/audio handoff, timer, stop mode, shared UI, theme sync');
 } finally { await browser.close(); }

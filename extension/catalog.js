@@ -19,8 +19,10 @@ export function route(hash) {
   if (url.hostname === 'search.bilibili.com') name = 'search';
   if (!Object.hasOwn(pages, name)) name = 'home';
   if (name === 'watch' && !validId(q.get('id'))) throw new Error('视频编号无效');
+  const cloud = name === 'recent' && q.get('order') === 'cloud';
   return {name, id:q.get('id'), p:positive(q.get('p')), t:Math.max(0, Number(q.get('t')) || 0),
-    page:positive(q.get('page')), keyword:q.get('keyword') || '', order:q.get('order') || '',
+    page:cloud && !q.has('offset') ? 1 : positive(q.get('page')), keyword:q.get('keyword') || '', order:q.get('order') || '',
+    fromCloud:name === 'watch' && q.get('resume') === 'cloud',
     folder:q.get('folder') || '', offset:q.get('offset') || '',
     list:name === 'watch' && ['newest','oldest'].includes(q.get('list')) ? q.get('list') : ''};
 }
@@ -42,6 +44,11 @@ export function publicUrl(r, audio = false) {
     if (r.order) url.searchParams.set('order',r.order);
   } else if (r.name !== 'home' || r.page > 1) {
     const extra = {};
+    // Leave the account's history cursor out of the shareable address.
+    if (r.name === 'recent' && r.order === 'cloud') {
+      url.hash = link('recent',{order:'cloud',...(r.page > 1 ? {page:r.page} : {})});
+      return url.href;
+    }
     if (r.page > 1) extra.page = r.page;
     for (const key of ['folder','offset','order']) if (r[key]) extra[key] = r[key];
     url.hash = link(r.name,extra);
