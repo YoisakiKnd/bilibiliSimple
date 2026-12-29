@@ -1,10 +1,18 @@
+import {stage} from './stage.js';
+import {timedText} from './timestamps.js';
 import {request} from './bili.js';
 import {mountQueue} from './queue.js';
 import {normalize, link, original, publicUrl, playable, filterVideos} from './catalog.js';
 import {navigate, setLink, syncAddress} from './navigation.js';
-import {$, anchor, el, button, icon, count, card, saveButton, readList, remember, listen, toast} from './ui.js';
+import {$, anchor, el, button, icon, count, time, card, saveButton, readList, remember, listen, toast} from './ui.js';
 
 export async function watch(main, r, opts, signal) {
+  if (!document.querySelector('link[href="watch.css"]')) {
+    const css = el('link');
+    css.rel = 'stylesheet';
+    css.href = 'watch.css';
+    document.head.append(css);
+  }
   const enabled = key => opts.modules[key] !== false;
   main.append(el('p','empty','正在打开视频…'));
   const query = /^av/i.test(r.id) ? {aid:r.id.slice(2)} : {bvid:r.id};
@@ -27,7 +35,7 @@ export async function watch(main, r, opts, signal) {
   function partLink(p) {
     return link('watch', queue ? {id,p,list:queue.order} : {id,p});
   }
-  panel.append(video);
+  panel.append(stage(video,page.cid,enabled('danmaku'),signal));
   if (enabled('queue') && r.list) {
     queue = mountQueue(panel, id, r.list,
       item => navigate(link('watch', item)),
@@ -45,7 +53,7 @@ export async function watch(main, r, opts, signal) {
   const owner = anchor(info.owner.name, 'https://space.bilibili.com/' + info.owner.mid);
   owner.target = '_blank';
   owner.rel = 'noopener';
-  meta.append(owner, el('span','',count(info.stat.view) + ' 播放'),el('span','',new Date(info.pubdate*1000).toLocaleDateString()));
+  meta.append(owner, el('span','',count(info.stat.view) + ' 播放'),el('span','',count(info.stat.danmaku || 0) + ' 弹幕'),el('span','',new Date(info.pubdate*1000).toLocaleDateString()));
   const track = el('div','track');
   const quality = el('select');
   quality.ariaLabel = '清晰度';
@@ -96,41 +104,94 @@ export async function watch(main, r, opts, signal) {
   }
   tools.append(track,actions);
   panel.append(note,tools,el('h1','',info.title),meta);
-  if (info.desc) {
-    const desc = el('details');
-    desc.append(el('summary','','简介'),el('p','',info.desc));
-    panel.append(desc);
-  }
-  function optional(label, load) {
-    const block = el('details');
-    const body = el('div');
-    block.append(el('summary','',label),body);
-    block.ontoggle = async () => {
-      if (!block.open || body.childElementCount) return;
-      body.textContent = '正在读取…';
-      try {
-        const content = await load();
-        if (!signal.aborted) body.replaceChildren(content);
-      } catch (e) { if (!signal.aborted) body.textContent = e.message; }
-    };
-    panel.append(block);
-  }
-  if (enabled('related')) optional('相关推荐',async () => {
-    const list = await request('/x/web-interface/archive/related',{bvid:id},signal);
-    const grid = el('div','grid');
-    grid.append(...filterVideos(playable(list),opts.blocked).slice(0,8).map(v => card(v,opts)));
-    return grid;
-  });
-  if (enabled('comments')) optional('热门评论 · ' + count(info.stat.reply),async () => {
-    const data = await request('/x/v2/reply',{type:1,oid:info.aid,sort:2,pn:1,ps:10},signal);
-    const list = el('div','replies');
-    for (const reply of data.replies || []) {
-      list.append(el('strong','',reply.member.uname),el('p','',reply.content.message));
+  const layout = el('div','watch-layout');
+  const side = el('section','watch-side surface');
+  const tabs = el('div','watch-tabs');
+  side.append(tabs);
+  // Keep one page per tab when switching, and let the route abort all work.
+  function tab(key,label,init) {
+    const body = el('div','watch-pane ' + key);
+    const toggle = button(label,open,'tab-' + key);
+    toggle.ariaPressed = 'false';
+    body.hidden = true;
+    let loaded = false;
+    async function open() {
+      for (const tab of tabs.children) tab.ariaPressed = String(tab === toggle);
+      for (const pane of side.querySelectorAll('.watch-pane')) pane.hidden = pane !== body;
+      if (loaded) return;
+      loaded = true;
+      body.replaceChildren();
+      try { await init(body); }
+      catch (e) {
+        if (signal.aborted) return;
+        loaded = false;
+        body.replaceChildren(el('p','reply-note',e.message),button('重试',open,'pill'));
+      }
     }
-    if (!list.childElementCount) list.textContent = '暂无评论';
-    return list;
+    tabs.append(toggle);
+    side.append(body);
+    return open;
+  }
+  const intro = tab('info','简介',body => {
+    const stats = el('div','stats');
+    for (const [key,label] of [['like','点赞'],['coin','投币'],['favorite','收藏'],['share','分享']]) {
+      if (info.stat[key] == null) continue;
+      const stat = el('div');
+      stat.append(el('strong','',count(info.stat[key])),el('span','',label));
+      stats.append(stat);
+    }
+    if (stats.childElementCount) body.append(stats);
+    if (info.pages.length > 1) {
+      const heading = el('div','parts-heading');
+      const search = el('input','field');
+      search.type = 'search';
+      search.placeholder = '搜索分 P';
+      search.ariaLabel = '搜索分 P';
+      heading.append(el('strong','','选集 · ' + r.p + '/' + info.pages.length),search);
+      const list = el('div','episode-list');
+      const episodes = info.pages.map((p,i) => ({p:i+1,title:p.part,duration:p.duration}));
+      function show(offset) {
+        const q = search.value.trim().toLowerCase();
+        const results = q ? episodes.filter(v => ('p'+v.p+' '+v.title).toLowerCase().includes(q)) : episodes;
+        list.replaceChildren();
+        if (!results.length) list.append(el('p','reply-note','没有匹配的分 P'));
+        if (offset) list.append(button('前 30 集',() => show(offset-30),'episode-page'));
+        for (const item of results.slice(offset,offset+30)) {
+          const a = button('',() => navigate(partLink(item.p)),'episode');
+          a.title = item.title;
+          a.append(el('span','','P'+item.p),el('span','',item.title));
+          if (item.duration) a.append(el('small','',time(item.duration)));
+          if (item.p === r.p) a.ariaCurrent = 'true';
+          list.append(a);
+        }
+        if (offset+30 < results.length) list.append(button('后 30 集',() => show(offset+30),'episode-page'));
+        list.scrollTop = 0;
+      }
+      const initial = Math.floor((r.p-1)/30)*30;
+      search.oninput = () => show(search.value.trim() ? 0 : initial);
+      body.append(heading,list);
+      show(initial);
+      const selected = list.querySelector('[aria-current]');
+      if (selected) list.scrollTop = selected.offsetTop - list.clientHeight/3;
+    }
+    if (info.desc) body.append(el('strong','desc-label','视频简介'),timedText(info.desc,video));
+    else if (!body.childElementCount) body.append(el('p','reply-note','暂无简介'));
   });
-  main.replaceChildren(panel);
+  if (enabled('comments')) tab('comments','评论 ' + count(info.stat.reply || 0),async body => {
+    const {discussion} = await import('./discussion.js');
+    if (!signal.aborted) discussion(body,info,video,signal);
+  });
+  if (enabled('related')) tab('related','相关推荐',async body => {
+    body.textContent = '正在读取…';
+    const list = await request('/x/web-interface/archive/related',{bvid:id},signal);
+    if (signal.aborted) return;
+    const items = filterVideos(playable(list),opts.blocked).slice(0,16);
+    body.replaceChildren(...items.map(v => card(v,opts)));
+    if (!items.length) body.textContent = '暂无相关推荐';
+  });
+  layout.append(panel,side);
+  main.replaceChildren(layout);
+  intro();
   let lastSave = 0;
   function save() {
     if (!video.readyState || !enabled('recent')) return;

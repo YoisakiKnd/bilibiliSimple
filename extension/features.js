@@ -9,7 +9,8 @@ export const features = {
   later:     {label:'稍后再看', group:'我的', hint:'读取 B 站列表'},
   fav:       {label:'我的收藏', group:'我的', hint:'读取 B 站收藏夹'},
   related:   {label:'相关推荐', hint:'在播放页手动展开'},
-  comments:  {label:'热门评论', hint:'在播放页手动展开'},
+  comments:  {label:'评论区', hint:'按需查看热门、最新和楼中楼回复'},
+  danmaku:   {label:'视频弹幕', hint:'显示弹幕控制栏，首次播放默认关闭；只听时不加载'},
   listen:    {label:'只听模式', hint:'切换到独立的音频播放器'}
 };
 

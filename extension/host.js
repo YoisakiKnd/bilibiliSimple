@@ -56,9 +56,23 @@
     body.replaceChildren(frame);
     frame.focus();
   }
+  // Chrome may deny fullscreen to an extension-origin subframe. Enter it
+  // on the host iframe, then let the player fill the frame, including cues.
+  function syncFullscreen() {
+    frame.contentWindow.postMessage({type:'light-full-state',active:document.fullscreenElement === frame},extension);
+  }
+  document.addEventListener('fullscreenchange',syncFullscreen);
   window.addEventListener('message', event => {
     if (event.origin !== extension || event.source !== frame.contentWindow) return;
     const data = event.data;
+    if (data?.type === 'light-full') {
+      if (data.active && navigator.userActivation.isActive && !document.fullscreenElement) {
+        frame.requestFullscreen().catch(syncFullscreen);
+      } else if (!data.active && document.fullscreenElement === frame) {
+        document.exitFullscreen().catch(syncFullscreen);
+      }
+      return;
+    }
     if (data?.type === 'light-title') {
       document.title = data.title;
       return;

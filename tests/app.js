@@ -6,7 +6,8 @@ import puppeteer from 'puppeteer-core';
 
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  headless:true, pipe:true, enableExtensions:true, args:['--mute-audio']
+  // Keep fullscreen input coordinates inside the emulated screen, not 800×600.
+  headless:true, pipe:true, enableExtensions:true, args:['--mute-audio','--window-size=1440,930','--screen-info={1440x930}']
 });
 try {
   const ext = await browser.installExtension(fileURLToPath(new URL('../extension/', import.meta.url)));
@@ -89,8 +90,38 @@ try {
   await app.click('.copy-link');
   await p.keyboard.up('Shift');
   assert((await app.evaluate(()=>window.copied)).startsWith(video+'&t='));
-  await app.click('details:last-of-type summary');
-  await app.waitForSelector('.replies');
+  assert(!requests.some(path => path.includes('/dm/')));
+  await p.bringToFront();
+  await app.$eval('video',v => v.play());
+  const normal = await app.$eval('video',v => v.clientWidth);
+  await app.click('.stage-wide');
+  assert(await app.$eval('video',v => v.clientWidth) > normal);
+  await app.click('.stage-wide');
+  await app.click('.dm-toggle');
+  await app.waitForSelector('.dm-layer span',{timeout:10000});
+  await app.$eval('video',v=>v.pause());
+  await app.waitForFunction(() => {
+    const animations = document.querySelector('.dm-layer').getAnimations({subtree:true});
+    return animations.length > 0 && animations.every(m => m.playState === 'paused');
+  },{timeout:3000});
+  await app.$eval('video',v=>v.play());
+  await app.click('.stage-full');
+  await app.waitForSelector('.stage.expanded',{timeout:5000});
+  assert(await p.evaluate(() => document.fullscreenElement?.tagName === 'IFRAME'));
+  await app.click('.stage-full');
+  await app.waitForSelector('.stage.expanded',{hidden:true,timeout:5000});
+  await app.click('.dm-toggle');
+  assert.equal(await app.$('.dm-layer span'),null);
+  await app.click('.tab-comments');
+  await app.waitForSelector('.reply');
+  await app.click('.thread-toggle');
+  await app.waitForSelector('.thread .reply');
+  await app.click('.reply-sort button:last-child');
+  await app.waitForSelector('.reply');
+  assert(requests.includes('/x/v2/reply/main') && requests.includes('/x/v2/reply/reply'));
+  assert(!requests.some(path => path.includes('/related')));
+  await app.click('.tab-related');
+  await app.waitForSelector('.related .card');
   await app.click('.listen');
   const audio = await view('player');
   await audio.waitForFunction(() => document.querySelector('audio')?.currentTime >= 23);
@@ -119,5 +150,5 @@ try {
   await (await view('player')).waitForSelector('audio');
   await at(video+'#listen');
   assert.deepEqual(errors,[]);
-  console.log('PASS: native addresses, cross-site links, history, search, copy, video, lazy comments, audio, resume, settings, bypass');
+  console.log('PASS: native addresses, history, search, video, danmaku, fullscreen, comments, threads, audio, resume, settings, bypass');
 } finally {await browser.close();}

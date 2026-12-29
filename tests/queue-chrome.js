@@ -22,7 +22,7 @@ try {
   const [page] = await browser.pages();
   const view = name => page.waitForFrame(f => f.url().startsWith('chrome-extension://' + ext.id + '/' + name + '.html'));
   let p;
-  const loads = [], errors = [];
+  const loads = [], errors = [], discussion = [];
   page.setDefaultTimeout(7000);
   page.on('pageerror', e => errors.push(e.message));
   await page.setRequestInterception(true);
@@ -43,10 +43,21 @@ try {
     const q = u.searchParams;
     const id = q.get('bvid');
     const json = data => req.respond({contentType:'application/json',body:JSON.stringify({code:0,data})});
+    if (u.pathname.startsWith('/x/v2/reply/')) {
+      const item = {mid:1,rpid_str:'111',member:{uname:'Test'},rcount:11,content:{message:'00:03 <b>not markup</b>'}};
+      if (u.pathname.endsWith('/main')) {
+        const next = Number(q.get('next'));
+        discussion.push([q.get('mode'),next]);
+        return json({top:next ? null : {upper:item},replies:next ? [{...item,rpid_str:'222'}] : [item],
+          cursor:{next:73,is_end:next===73}});
+      }
+      discussion.push([q.get('root'),q.get('pn')]);
+      return json({page:{count:11},replies:[{...item,content:{message:'Reply ' + q.get('pn')}}]});
+    }
     if (u.pathname.endsWith('/view')) {
       const entry = list.find(v=>v.id===id);
       const pages = id === list[1].id ? [{cid:11,part:'Part 1'},{cid:12,part:'Part 2'}] : [{cid:21,part:'Last'}];
-      return json({bvid:id, title:entry.title, owner:{name:'Demo',mid:1}, pages, stat:{view:2,reply:0},pubdate:1});
+      return json({aid:42,bvid:id, title:entry.title, owner:{name:'Demo',mid:1}, pages, stat:{view:2,reply:11},pubdate:1});
     }
     if (u.pathname.endsWith('/playurl')) {
       const audio = q.get('fnval') === '16';
@@ -87,6 +98,25 @@ try {
   const videoStyle = await shellStyle();
   assert.equal(videoStyle.font,'15px');
   assert.deepEqual(loads,['video/11']);
+  assert.deepEqual(discussion,[]);
+  await p.click('.tab-comments');
+  await p.waitForSelector('.reply .time-link');
+  assert.equal(await p.$$eval('.replies > .reply',rows => rows.length),1,'deduplicate pinned reply');
+  assert.equal(await p.$('.reply b'),null);
+  await p.click('.time-link');
+  assert(await p.$eval('video',v=>v.currentTime >= 3));
+  await p.click('.thread-toggle');
+  await p.waitForSelector('.thread .reply');
+  await p.click('.thread .discussion-pages button:last-child');
+  await p.waitForFunction(()=>document.querySelector('.thread')?.innerText.includes('Reply 2'));
+  await p.click('.replies > .discussion-pages button:last-child');
+  await p.waitForFunction(()=>document.querySelector('.replies > .discussion-pages')?.innerText.includes('第 2 页'));
+  await p.click('.reply-sort button:last-child');
+  await p.waitForSelector('.reply');
+  assert.deepEqual(discussion,[['3',0],['111','1'],['111','2'],['3',73],['2',0]]);
+  await p.click('.tab-info');
+  await p.type('.parts-heading input','2');
+  assert.equal(await p.$$eval('.episode',rows=>rows.length),1);
   await finish();
   await playing('video/12');
   await finish();

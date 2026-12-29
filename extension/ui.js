@@ -20,6 +20,10 @@ export function button(label, fn, cls) {
 }
 const paths = {
   plus:'M12 5v14M5 12h14',
+  danmaku:'M3 5h18v13h-9l-4 3v-3H3z M7 10h4m3 0h3M7 14h8',
+  expand:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+  wide:'M2 5h20v14H2z',
+  shrink:'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
   home:'M3 10 12 3l9 7v10H3z M9 20v-7h6v7',
   hot:'M13 2C16 9 5 9 7 15c-2-1-2-3-2-4-5 11 12 15 15 5 1-4-2-9-7-14Z M12 21c-3-2-1-5 1-7 3 4 2 6-1 7Z',
   following:'M4 10c6 0 10 4 10 10M4 4c9 0 16 7 16 16M7 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',

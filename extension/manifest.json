@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Bilibili Simple · 轻站",
-  "description": "轻量 B 站前端：推荐、热门、搜索、关注动态、个人片库与播放。按需开启评论、相关推荐和纯音频模式。",
-  "version": "0.4.1",
+  "description": "轻量 B 站前端：推荐、搜索、关注动态、个人片库与视频播放。按需开启弹幕、评论、相关推荐和纯音频模式。",
+  "version": "0.5.0",
   "minimum_chrome_version": "123",
   "icons": {"16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png"},
   "action": { "default_title": "打开轻站 · 在原版视频页点击可切换只听" },
