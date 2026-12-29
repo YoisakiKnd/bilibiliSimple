@@ -1,0 +1,14 @@
+.comments .reply-filter { width:100%; font-size:13px; margin:10px 0 4px; padding:6px 10px; }
+.comments > .reply-note { font-size:12px; }
+.reply-link,.reply-fold,.draft-tools button { color:var(--accent); }
+.reply-link:hover,.reply-fold:hover { text-decoration:underline; }
+.reply-emote { width:1.5em; height:1.5em; vertical-align:-.35em; object-fit:contain; }
+.reply-clamped { display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical; overflow:hidden; }
+.reply-fold { display:block; font-size:13px; margin-bottom:8px; }
+.reply-image { cursor:zoom-in; }
+.reply-preview { color:var(--ink); padding:12px; max-width:94vw; }
+.reply-preview::backdrop { background:#06120f99; }
+.reply-preview img { display:block; max-width:88vw; max-height:75vh; object-fit:contain; margin:auto; cursor:zoom-out; }
+.reply-preview .actions { justify-content:center; margin-top:10px; gap:16px; font-size:14px; }
+.draft-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--sub); font-size:13px; }
+.draft-tools span { margin-right:auto; }

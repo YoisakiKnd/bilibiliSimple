@@ -20,6 +20,15 @@ export const features = {
 export const navigation = Object.groupBy(
   Object.keys(features).filter(key => features[key].group), key => features[key].group
 );
+// The saved order is partial: a new module still appears in its own group.
+export function visibleNavigation({modules = {}, navOrder = [], hiddenNav = []}) {
+  const hidden = new Set(Array.isArray(hiddenNav) ? hiddenNav : []);
+  const order = Array.isArray(navOrder) ? navOrder : [];
+  return Object.entries(navigation).map(([title, group]) => {
+    const items = [...new Set([...order.filter(id => group.includes(id)), ...group])];
+    return [title, items.filter(id => features[id].required || (modules[id] !== false && !hidden.has(id)))];
+  }).filter(([,items]) => items.length);
+}
 export const pages = {
   ...Object.fromEntries(Object.values(navigation).flat().map(key => [key, features[key].label])),
   search:'搜索结果', settings:'偏好设置', watch:'视频', space:'UP 主空间', account:'我的账号'

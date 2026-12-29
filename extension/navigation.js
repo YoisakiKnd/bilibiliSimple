@@ -4,6 +4,39 @@ const parentOrigin = location.ancestorOrigins[0];
 export const embedded = window !== top;
 let manualHome = false;
 
+// Short-lived, tab-local snapshots. The host's history is visible to the site,
+// so keep the cards here and only remember the offset for personal listings.
+let listing;
+export function trackListing(r, opts) {
+  listing = null;
+  if (localStorage.privateMode === 'on' || r.room || !['home','hot','following','search','space','recent','queue','later','fav','live'].includes(r.name)) return;
+  if (r.keyword && !opts.saveSearchHistory) return;
+  listing = {hash:location.hash || '#home', scrollY:history.state?.scrollY ?? 0,
+    publicFeed:['home','hot','search'].includes(r.name) && !r.users};
+}
+function listings() {
+  try {
+    return JSON.parse(sessionStorage.listingCache || '[]').filter(item => Date.now() - item.time < 300000);
+  } catch { return []; }
+}
+function saveListing(scrollY = window.scrollY) {
+  if (!listing || localStorage.privateMode === 'on') return;
+  const {hash,publicFeed} = listing;
+  // A second navigation can happen before the first hashchange renders.
+  if (hash !== (location.hash || '#home')) return;
+  const saved = {hash, time:Date.now(), scrollY};
+  try {
+    if (publicFeed) saved.feed = history.state?.feed;
+    const rest = listings().filter(item => item.hash !== hash).slice(0,4);
+    sessionStorage.listingCache = JSON.stringify([saved, ...rest]);
+  } catch { /* cache is optional */ }
+}
+function restoreListing() {
+  if (location.pathname !== '/app.html' || localStorage.privateMode === 'on') return;
+  const saved = listings().find(item => item.hash === (location.hash || '#home'));
+  if (saved) history.replaceState({feed:saved.feed,scrollY:saved.scrollY},'');
+}
+
 // Only communicate with our own top-level content script. Do not run the
 // extension UI in an arbitrary iframe on a native site page.
 if (embedded) {
@@ -11,18 +44,27 @@ if (embedded) {
   const host = await chrome.tabs.sendMessage(tab.id, 'light-host', {frameId:0}).catch(() => null);
   if (!host || location.ancestorOrigins.length !== 1) throw new Error('无效的轻站入口');
   manualHome = host.manualHome;
-  // The host recreates the frame on Back/Forward. Restore just the last
-  // public listing, without exposing cards to the site's history.state.
-  if (host.restoring && sessionStorage.lastListing) {
-    const saved = JSON.parse(sessionStorage.lastListing);
-    if (saved.hash === location.hash && Date.now() - saved.time < 300000) {
-      history.replaceState({feed:saved.feed, scrollY:saved.scrollY},'');
-    }
-  }
+  if (host.restoring) restoreListing();
   const updateTitle = () => parent.postMessage({type:'light-title', title:document.title},parentOrigin);
   new MutationObserver(updateTitle).observe(document.querySelector('title'),{childList:true,subtree:true});
   updateTitle();
+} else if (location.pathname === '/app.html') {
+  // Standalone extension tabs also support ordinary fragment links.
+  window.navigation?.addEventListener('navigate', event => {
+    if (event.hashChange || event.navigationType === 'traverse') saveListing();
+  });
+  window.navigation?.addEventListener('currententrychange', event => {
+    if (event.navigationType === 'traverse') restoreListing();
+  });
 }
+// A removed host iframe can already report scrollY=0 at pagehide. Keep only
+// the last visible offset in memory; never serialize cards on a scroll event.
+window.addEventListener('scroll', () => {
+  if (listing) listing.scrollY = window.scrollY;
+}, {passive:true});
+window.addEventListener('pagehide', () => {
+  if (listing) saveListing(listing.scrollY);
+});
 
 function address(r, audio) {
   const url = publicUrl(r,audio);
@@ -50,11 +92,11 @@ export function navigate(hash, replace = false) {
     else location.hash = hash;
     return;
   }
-  if (history.state?.feed) {
-    const saved = {hash:location.hash, time:Date.now(), feed:history.state.feed, scrollY:window.scrollY};
-    try { sessionStorage.lastListing = JSON.stringify(saved); } catch { /* cache is optional */ }
+  saveListing();
+  if (!syncAddress(hash,replace)) {
+    listing = null; // Already saved before the cross-origin host navigation.
+    return;
   }
-  if (!syncAddress(hash,replace)) return;
   history.replaceState(null,'',hash);
   window.dispatchEvent(new Event('hashchange'));
 }

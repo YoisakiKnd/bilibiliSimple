@@ -100,5 +100,8 @@ try {
   assert(await player.evaluate(() => document.querySelector('audio').paused && document.querySelector('#notice').textContent.includes('定时已到')));
   console.log('PASS: toolbar, background audio, next part, seek, resume, sleep');
 } finally {
+  const child = browser.process();
   await browser.close();
+  // On macOS, Crashpad can inherit Chrome's stderr and keep Node's pipe open.
+  if (child?.exitCode === 0) child.stderr?.destroy();
 }

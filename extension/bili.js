@@ -3,8 +3,14 @@ export async function request(path, params, signal) {
     credentials: 'include', signal
   });
   if (response.status === 412) throw new Error('B 站暂时拒绝了请求。请先访问一次原版 B 站或登录，再回来重试。');
+  if (response.status === 429) throw new Error('B 站暂时限制了访问，请稍后再试或切换到原版');
   if (!response.ok) throw new Error('B 站请求失败（' + response.status + '）');
-  const result = await response.json();
+  let result;
+  try { result = await response.json(); }
+  catch (error) {
+    if (signal?.aborted) throw error;
+    throw new Error('B 站未返回可用数据，请稍后再试或在原版查看');
+  }
   if (result.code === -101) throw new Error('请在原版 B 站登录后重试');
   if (result.code === -352 || result.code === -799) throw new Error('B 站暂时限制了访问，请稍后再试或切换到原版');
   if (result.code !== 0 || !result.data) throw new Error(result.message || 'B 站暂未返回数据');

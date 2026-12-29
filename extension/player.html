@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>只听 · Bilibili Simple</title>
+  <title>只听 · 轻站</title>
   <link rel="stylesheet" href="shell.css">
   <link rel="stylesheet" href="player.css">
   <script type="module" src="player.js"></script>
@@ -27,11 +27,15 @@
         </div>
         <div id="panel" hidden>
           <div id="queue"></div>
+          <label class="row" id="season" hidden>
+            <span id="seasonTitle"></span>
+            <select id="collection" aria-label="跳至合集中的视频"></select>
+          </label>
           <div class="track-info">
             <div id="art" aria-hidden="true"></div>
             <div class="track-text">
               <div class="row">
-                <span id="badge" role="status">纯音频</span>
+                <div><span id="badge" role="status">纯音频</span><span id="format"></span></div>
                 <label id="picker" hidden>
                   <span id="partNumber"></span>
                   <select id="parts" aria-label="选择分 P"></select>
@@ -46,17 +50,30 @@
           <input type="range" id="seek" min="0" value="0" step="1" aria-label="播放进度" disabled>
           <div class="row time"><span id="now">0:00</span><span id="duration">--:--</span></div>
           <div class="controls">
-            <button id="prev" aria-label="上一分 P" title="上一分 P"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M18 5 8 12l10 7zM5 5v14"/></svg></button>
+            <button id="prev" aria-label="上一集" title="上一集（Shift + ←）"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M18 5 8 12l10 7zM5 5v14"/></svg></button>
             <button id="rewind" aria-label="后退 15 秒" title="后退 15 秒（←）"><svg viewBox="0 0 32 32"><path d="M5 12a12 12 0 1 1 0 9M5 5v7h7"/><text x="16" y="21">15</text></svg></button>
             <button id="play" aria-label="播放" title="播放 / 暂停（空格）" disabled><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4a1 1 0 0 1 1.6-.9l13 8a1 1 0 0 1 0 1.8l-13 8A1 1 0 0 1 6 20Z"/><path stroke-width="4" d="M8 5v14m8-14v14"/></svg></button>
             <button id="forward" aria-label="前进 15 秒" title="前进 15 秒（→）"><svg viewBox="0 0 32 32"><path d="M27 12a12 12 0 1 0 0 9M27 5v7h-7"/><text x="16" y="21">15</text></svg></button>
-            <button id="next" aria-label="下一分 P" title="下一分 P"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 5 16 12 6 19zM19 5v14"/></svg></button>
+            <button id="next" aria-label="下一集" title="下一集（Shift + →）"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 5 16 12 6 19zM19 5v14"/></svg></button>
           </div>
           <div class="row settings">
+            <select id="quality" aria-label="音质" disabled><option value="auto">自动音质</option></select>
             <select id="speed" aria-label="播放速度"></select>
-            <select id="mode" aria-label="播放模式"><option value="next">顺序播放</option><option value="loop">单集循环</option><option value="stop">播完停止</option></select>
-            <label><svg viewBox="0 0 24 24"><path d="M20 14a9 9 0 0 1-10-11A9.2 9.2 0 1 0 20 14Z"/></svg><select id="sleep" aria-label="睡眠定时"><option value="0">定时关闭</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="45">45 分钟</option><option value="60">60 分钟</option><option value="90">90 分钟</option><option value="120">120 分钟</option></select></label>
+            <select id="mode" aria-label="播放模式">
+              <option value="next">顺序播放</option><option value="loop">单集循环</option>
+              <option value="repeat">列表循环</option><option value="shuffle">随机播放</option>
+              <option value="stop">播完停止</option>
+            </select>
+            <label><svg viewBox="0 0 24 24"><path d="M20 14a9 9 0 0 1-10-11A9.2 9.2 0 1 0 20 14Z"/></svg>
+              <select id="sleep" aria-label="睡眠定时">
+                <option value="0">定时关闭</option><option value="end">本集结束</option><option value="more">本集后再听</option>
+                <option value="15">15 分钟</option><option value="30">30 分钟</option><option value="45">45 分钟</option>
+                <option value="60">60 分钟</option><option value="90">90 分钟</option><option value="120">120 分钟</option>
+              </select>
+            </label>
+            <label id="more" hidden><input class="field" id="sleepCount" aria-label="再听几集" type="number" min="1" max="99" value="1">集</label>
           </div>
+          <div id="sleepHint" role="status"></div>
           <div class="volume">
             <button id="mute" aria-label="静音切换"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM17 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></button>
             <input type="range" aria-label="音量" id="volume" min="0" max="100" value="70">
@@ -64,7 +81,7 @@
           </div>
         </div>
       </section>
-      <footer>进度仅保存在本机 · 不同步到 B 站</footer>
+      <footer id="privacy">进度仅保存在本机 · 不同步到 B 站</footer>
     </div>
   </main>
   <dialog class="surface" aria-labelledby="dialog-title">
@@ -75,6 +92,6 @@
       <div class="actions"><button type="button" id="cancel" class="pill">取消</button><button class="pill accent">开始听</button></div>
     </form>
   </dialog>
-  <audio></audio>
+  <audio preload="metadata"></audio>
 </body>
 </html>

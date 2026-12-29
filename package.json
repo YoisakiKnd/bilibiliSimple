@@ -1,16 +1,27 @@
 {
   "name": "bilibili-simple",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
     "test:chrome": "node tests/chrome.js",
     "test:app": "node tests/app.js",
+    "test:shell": "node tests/shell-chrome.js",
+    "test:prefs": "node tests/prefs-chrome.js",
+    "test:discovery": "node tests/discovery-chrome.js",
+    "test:library": "node tests/library-chrome.js",
+    "test:discussion": "node tests/discussion-chrome.js",
     "test:social": "node tests/social-chrome.js",
+    "test:playback": "node tests/playback-chrome.js",
+    "test:listen": "node tests/listen-chrome.js",
     "test:live": "node tests/live-chrome.js",
+    "test:live-extra": "node tests/live-extra-chrome.js",
     "test:upgrade": "node tests/upgrade-chrome.js && node tests/install-chrome.js",
+    "test:queue": "node tests/queue-chrome.js",
+    "test:offline": "npm test && npm run test:shell && npm run test:prefs && npm run test:discovery && npm run test:library && npm run test:discussion && npm run test:social && npm run test:upgrade && npm run test:playback && npm run test:listen && npm run test:queue && npm run test:live && npm run test:live-extra",
     "pack:zip": "python3 tools/package.py",
-    "test:queue": "node tests/queue-chrome.js"
+    "test:release": "npm run pack:zip && node --test tests/release.js"
   },
   "devDependencies": { "puppeteer-core": "26.3.0" }
 }

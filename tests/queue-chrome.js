@@ -192,6 +192,7 @@ try {
   assert.equal(page.url(),'https://www.bilibili.com/#queue');
   p = await view('app');
   await p.click('nav a[href$="#recent"]');
+  await p.waitForSelector('.sources a[href$="order=audio"]',{visible:true});
   await p.click('.sources a[href$="order=audio"]');
   await p.waitForSelector('.audio-entry');
   assert.equal(cloudReads,0);

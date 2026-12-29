@@ -19,6 +19,9 @@ export function button(label, fn, cls) {
   return b;
 }
 const paths = {
+  more:'M5 12h.01M12 12h.01M19 12h.01',
+  copy:'M9 9h12v12H9z M15 6V3H3v12h3',
+  block:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M6 6l12 12',
   plus:'M12 5v14M5 12h14',
   danmaku:'M3 5h18v13h-9l-4 3v-3H3z M7 10h4m3 0h3M7 14h8',
   expand:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
@@ -68,18 +71,40 @@ export function count(n) {
   return String(n);
 }
 export const readList = key => JSON.parse(localStorage[key] || '[]');
+// A synchronous grid render reads each list once. Drop references before
+// the next task so another tab's edits and playback progress stay current.
+const snapshots = new Map();
+function lookup(key, id) {
+  if (!snapshots.has(key)) {
+    if (!snapshots.size) queueMicrotask(()=>snapshots.clear());
+    const entries = new Map();
+    try {
+      for (const item of readList(key)) if (item?.id) entries.set(item.id,item);
+    } catch { /* A broken local list must not suppress public cards. */ }
+    snapshots.set(key,entries);
+  }
+  return snapshots.get(key).get(id);
+}
 export function remember(key, video) {
+  if (key === 'recent') {
+    if (localStorage.privateMode === 'on') return;
+    video = {...video,at:Date.now()};
+  }
   const next = readList(key).filter(v => v.id !== video.id);
   localStorage[key] = JSON.stringify([video, ...next].slice(0, key === 'queue' ? 300 : 80));
+  snapshots.delete(key);
 }
 export function saveButton(video, full, onRemove) {
   const btn = button('', () => {
-    const list = readList('queue');
-    const isSaved = list.some(x => x.id === video.id);
-    if (isSaved) {
-      localStorage.queue = JSON.stringify(list.filter(x => x.id !== video.id));
-      onRemove?.();
-    } else remember('queue', video);
+    let isSaved;
+    try {
+      const list = readList('queue');
+      isSaved = list.some(x => x.id === video.id);
+      if (!isSaved && list.length >= 300) return toast('默认清单已满，请先移除一些视频');
+      localStorage.queue = JSON.stringify(isSaved ? list.filter(x => x.id !== video.id) : [video,...list]);
+      snapshots.delete('queue');
+    } catch { return toast('无法更新本地清单，请检查可用空间或清单数据'); }
+    if (isSaved) onRemove?.();
     update(!isSaved);
     toast(isSaved ? '已从本地清单移除' : '已加入本地清单');
   }, full ? 'pill' : 'save');
@@ -90,12 +115,25 @@ export function saveButton(video, full, onRemove) {
     btn.replaceChildren(icon(saved ? 'queue' : 'add'));
     if (full) btn.append(saved ? '已加入' : '存入清单');
   }
-  update(readList('queue').some(v => v.id === video.id));
+  update(!!lookup('queue',video.id));
   return btn;
 }
+function published(seconds) {
+  const date = new Date(seconds*1000);
+  const elapsed = (Date.now()-date)/1000;
+  if (!Number.isFinite(elapsed)) return '';
+  if (elapsed >= 0 && elapsed < 60) return '刚刚';
+  if (elapsed >= 0 && elapsed < 3600) return Math.floor(elapsed/60)+' 分钟前';
+  if (elapsed >= 0 && elapsed < 86400) return Math.floor(elapsed/3600)+' 小时前';
+  const year = date.getFullYear();
+  return (year === new Date().getFullYear() ? '' : year+'-') + (date.getMonth()+1)+'-'+date.getDate();
+}
 export function card(v, opts, onRemove) {
-  const box = el('article', 'card');
-  const watch = {id:v.id, p:v.p || 1, t:Math.floor(v.t || 0)};
+  const box = el('article', 'card video-card');
+  const recent = !v.cloud && opts.modules.recent !== false && localStorage.privateMode !== 'on' && lookup('recent',v.id);
+  const last = recent && (!v.p || v.p === (recent.p || 1)) ? recent : v;
+  const watch = {id:v.id, p:v.p || last.p || 1};
+  if (v.t != null) watch.t = Math.max(0,Math.floor(v.t));
   if (v.cloud) watch.resume = 'cloud';
   const href = opts.takeover.watch === false ? original({...watch, name:'watch'}) : link('watch', watch);
   const a = anchor('', href);
@@ -110,19 +148,46 @@ export function card(v, opts, onRemove) {
     img.src = src;
     thumb.append(img);
   }
-  if (v.duration) thumb.append(el('span', 'duration', time(v.duration)));
-  if (v.t && v.duration) {
+  const stats = el('div','video-stats');
+  for (const [name,label,n] of [['play','播放',v.views],['danmaku','弹幕',v.danmaku]]) {
+    if (n == null || n === -1) continue;
+    const stat = el('span','',count(n));
+    stat.title = stat.ariaLabel = n + ' ' + label;
+    stat.prepend(icon(name));
+    stats.append(stat);
+  }
+  if (stats.childElementCount) thumb.append(stats);
+  if (v.duration > 0) thumb.append(el('span','duration',time(v.duration)));
+  const duration = last.duration || v.duration;
+  const complete = last.complete || (duration > 0 && last.t >= duration);
+  if (complete || last.t > 0 || recent === last) {
+    const prefix = watch.p > 1 ? 'P' + watch.p + ' · ' : '';
+    const status = complete ? '已看完' : last.t > 0 ? '上次 ' + time(last.t) : '已看';
+    thumb.append(el('span','watched',prefix + status));
+  }
+  if (complete || (last.t > 0 && duration > 0)) {
     const bar = el('div', 'progress');
-    bar.style.width = Math.min(100, v.t / v.duration * 100) + '%';
+    bar.style.width = (complete ? 100 : last.t / duration * 100) + '%';
     thumb.append(bar);
   }
   const details = el('div', 'meta');
-  const author = v.mid && v.author ? anchor(v.author,link('space',{mid:v.mid}),'author') : el('span','author',v.author);
-  details.append(author);
-  if (v.cloud && v.p > 1) details.append(el('span','','P' + v.p));
-  if (v.complete) details.append(el('span','','已看完'));
-  else if (v.t) details.append(el('span', '', '上次 ' + time(v.t)));
-  else if (v.views != null) details.append(el('span', '', count(v.views) + ' 播放'));
+  if (v.author) {
+    const author = /^[1-9]\d{0,19}$/.test(v.mid) ? anchor(v.author,link('space',{mid:v.mid}),'author') : el('span','author',v.author);
+    author.title = v.author;
+    details.append(author);
+  }
+  if (v.cloud && v.p > 1 && !v.t && !complete) details.append(el('span','','P'+v.p));
+  if (v.date > 0) details.append(el('span','published',published(v.date)));
+  const more = button('', async ()=>{
+    try {
+      const {cardMenu} = await import('./browse-menu.js');
+      if (more.isConnected) await cardMenu(more,v,watch,opts);
+    } catch { toast('无法打开操作菜单，请刷新后再试'); }
+  },'card-more');
+  more.title = more.ariaLabel = '更多操作';
+  more.setAttribute('aria-haspopup','dialog');
+  more.append(icon('more'));
+  details.append(more);
   a.append(thumb, el('h3','',v.title));
   box.append(a,details);
   if (opts.modules.queue !== false) box.append(saveButton(v, false, onRemove));

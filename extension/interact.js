@@ -8,12 +8,14 @@ async function post(action,fields,signal) {
   signal.throwIfAborted();
   const answer = await chrome.tabs.sendMessage(tab.id,{type:'light-submit',action,fields},{frameId:0})
     .catch(()=>null);
+  signal.throwIfAborted();
   if (!answer?.ok) throw new Error(answer?.error || '无法确认结果，请在原版查看后刷新轻站');
 }
 function control(label,signal,run,cls='pill') {
   const b = button(label,async () => {
     if (b.disabled || signal.aborted) return;
     b.disabled = true;
+    b.ariaBusy = 'true';
     try { await run(b); }
     catch (e) {
       if (!signal.aborted) {
@@ -21,7 +23,7 @@ function control(label,signal,run,cls='pill') {
         if (status) status.textContent = e.message;
         else toast(e.message);
       }
-    } finally { b.disabled = false; }
+    } finally { b.disabled = false; b.ariaBusy = 'false'; }
   },cls);
   return b;
 }
@@ -35,7 +37,7 @@ function promptAction(title,label,signal,submit) {
   const cancel = button('取消',stop,'pill');
   const confirm = control(label,signal,async () => {
     cancel.disabled = true;
-    const inputs = fields.querySelectorAll('input,select,textarea');
+    const inputs = fields.querySelectorAll('input,select,textarea,button');
     for (const input of inputs) input.disabled = true;
     feedback.textContent = '提交中…';
     try { await submit(); stop(); }
@@ -81,6 +83,7 @@ export function laterButton(aid,signal,removed) {
     toast(saved ? '已加入稍后再看' : '已移出稍后再看');
     if (!saved) removed?.();
   },'pill watch-later');
+  b.ariaPressed = String(saved);
   return b;
 }
 export function videoActions(panel,info,cid,video,opts,signal) {
@@ -141,6 +144,7 @@ export function videoActions(panel,info,cid,video,opts,signal) {
       body.append(label);
     }
   },'pill favorite');
+  for (const b of [like,coin,favorite]) b.ariaPressed = 'false';
   row.append(like,coin);
   if (opts.modules.fav !== false) row.append(favorite);
   if (opts.modules.later !== false) row.append(laterButton(aid,signal));
@@ -151,14 +155,14 @@ export function videoActions(panel,info,cid,video,opts,signal) {
   for (const b of [like,coin,favorite,follow]) b.addEventListener('click',()=>touched.add(b),{once:true});
   request('/x/web-interface/archive/relation',{aid},signal).then(state=>{
     if (signal.aborted) return;
-    if (state.like && !touched.has(like)) { like.textContent = '已点赞'; like.ariaPressed = 'true'; }
-    if (state.favorite && !touched.has(favorite)) { favorite.textContent = '已收藏'; favorite.ariaPressed = 'true'; }
+    if (Number(state.like) && !touched.has(like)) { like.textContent = '已点赞'; like.ariaPressed = 'true'; }
+    if (Number(state.favorite) && !touched.has(favorite)) { favorite.textContent = '已收藏'; favorite.ariaPressed = 'true'; }
     if (state.coin > 0 && !touched.has(coin)) {
       coins = Number(state.coin);
       coin.textContent = '已投 ' + coins + ' 币';
       coin.ariaPressed = 'true';
     }
-    if (state.attention && !touched.has(follow)) follow.replaceWith(followButton(owner.mid,true,signal));
+    if (state.attention != null && !touched.has(follow)) follow.replaceWith(followButton(owner.mid,!!Number(state.attention),signal));
   }).catch(()=>{}); // Anonymous visitors may not have a relation record.
   if (opts.modules.danmaku !== false) row.append(control('发弹幕',signal,() => {
     const progress = Math.round(video.currentTime*1000);
@@ -166,26 +170,67 @@ export function videoActions(panel,info,cid,video,opts,signal) {
     input.placeholder = '输入弹幕内容';
     input.maxLength = 100;
     const mode = el('select');
+    mode.ariaLabel = '弹幕位置';
     for (const [name,id] of [['滚动',1],['顶部',5],['底部',4]]) mode.add(new Option(name,id));
+    const color = el('input');
+    color.type = 'color';
+    color.value = '#ffffff';
+    color.ariaLabel = '弹幕颜色';
+    const position = el('label','','位置');
+    const tint = el('label','','颜色');
+    position.append(mode);
+    tint.append(color);
     const body = promptAction('发送弹幕 · ' + time(progress/1000),'发送弹幕',signal,async () => {
       const msg = input.value.trim();
       if (!msg) throw new Error('请输入弹幕');
-      await post('danmaku',{type:1,oid:cid,pid:aid,msg,progress,color:16777215,fontsize:25,
+      await post('danmaku',{type:1,oid:cid,pid:aid,msg,progress,color:parseInt(color.value.slice(1),16),fontsize:25,
         pool:0,mode:mode.value,rnd:Date.now()*1000,plat:1},signal);
       toast('弹幕已提交');
     });
-    body.append(input,mode);
+    body.append(input,position,tint);
     input.focus();
   },'pill send-dm'));
   panel.append(row);
 }
-export function commentButton(oid,signal,item,root) {
+export function commentButton(oid,signal,item,root,video,refresh) {
   return control(item ? '回复' : '发评论',signal,() => {
     const input = el('textarea','field');
     input.placeholder = '友善交流';
     input.maxLength = 1000;
     input.rows = 4;
-    const body = promptAction(item ? '回复 ' + item.member?.uname : '发表评论','发布',signal,async () => {
+    // Tab-local only: never sync, share across threads, or submit on restore.
+    const key = 'commentDraft:' + oid + ':' + (item?.rpid_str || item?.rpid || 0);
+    const tools = el('div','draft-tools');
+    const status = el('span');
+    // A tab changing preferences cannot make a private edit persist later.
+    let privateDraft = localStorage.privateMode === 'on';
+    function save() {
+      if (localStorage.privateMode === 'on') privateDraft = true;
+      if (privateDraft) {
+        status.textContent = input.value.length + '/1000 · 无痕模式不存草稿';
+        return;
+      }
+      try {
+        if (input.value) sessionStorage.setItem(key,input.value);
+        else sessionStorage.removeItem(key);
+        status.textContent = input.value.length + '/1000' + (input.value ? ' · 草稿仅存本标签页' : '');
+      } catch { status.textContent = '草稿未保存'; }
+    }
+    try {
+      if (!privateDraft) input.value = sessionStorage.getItem(key) || '';
+    } catch { /* optional */ }
+    input.oninput = save;
+    save();
+    tools.append(status);
+    if (video) tools.append(button('插入时间',() => {
+      const stamp = time(video.currentTime) + ' ';
+      if (input.value.length - (input.selectionEnd-input.selectionStart) + stamp.length > input.maxLength) return;
+      input.setRangeText(stamp,input.selectionStart,input.selectionEnd,'end');
+      save();
+      input.focus();
+    },'insert-time'));
+    tools.append(button('清空',()=>{ input.value = ''; save(); input.focus(); },'clear-draft'));
+    const body = promptAction(item ? '回复 ' + (item.member?.uname || '用户') : '发表评论','发布',signal,async () => {
       const message = input.value.trim();
       if (!message) throw new Error('请输入评论');
       const fields = {type:1,oid,message,plat:1};
@@ -194,21 +239,26 @@ export function commentButton(oid,signal,item,root) {
         fields.root = root || fields.parent;
       }
       await post('comment',fields,signal);
-      toast('已提交，可切换到最新或重新展开回复查看');
+      input.value = '';
+      save();
+      toast('已提交，通过审核后可见');
+      refresh?.();
     });
-    body.append(input);
+    body.append(input,tools);
     input.focus();
   },'comment-write');
 }
 export function voteButton(oid,item,signal) {
-  let liked = item.action === 1, n = Number(item.like || 0);
+  let liked = Number(item.action) === 1, n = Number(item.like || 0);
   const b = control(count(n)+' 赞',signal,async () => {
     await post('vote',{type:1,oid,rpid:item.rpid_str || item.rpid,action:liked ? 0 : 1},signal);
     n = Math.max(0,n+(liked ? -1 : 1));
     liked = !liked;
     b.ariaPressed = String(liked);
+    b.title = liked ? '取消赞' : '赞同评论';
     b.textContent = count(n)+' 赞';
   },'comment-like');
   b.ariaPressed = String(liked);
+  b.title = liked ? '取消赞' : '赞同评论';
   return b;
 }

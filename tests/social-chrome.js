@@ -61,7 +61,7 @@ try {
   await p.goto('https://www.bilibili.com/video/'+bvid+'/');
   const app = await p.waitForFrame(f=>f.url().startsWith(base));
   const click = async selector=>{await app.waitForSelector(selector,{visible:true});await app.click(selector);};
-  const confirm = async () => {await click('dialog[open] .confirm');await app.waitForSelector('dialog',{hidden:true});};
+  const confirm = async () => {await click('dialog[open] .confirm');await app.waitForSelector('dialog[open]',{hidden:true});};
   await click('.like');
   await app.waitForFunction(()=>document.querySelector('#toast')?.innerText.includes('登录'));
   assert.equal(posts.length,0);
@@ -90,8 +90,14 @@ try {
   await click('.follow');
   await app.waitForSelector('.follow[aria-pressed=true]');
   await click('.send-dm');
-  await app.type('dialog input','Hello');
+  // Frame.type uses the top-level keyboard; target the focused extension frame instead.
+  const dm = 'dialog[open] input.field';
+  await click(dm);
+  await app.waitForFunction(sel=>document.hasFocus() && document.activeElement.matches(sel),{},dm);
+  await app.client.send('Input.insertText',{text:'Hello'});
+  assert.equal(await app.$eval(dm,input=>input.value),'Hello');
   await confirm();
+  assert.equal(posts.filter(x=>x.path==='/x/v2/dm/post').length,1);
   assert.equal(posts.at(-1).fields.oid,'19');
   assert.equal(posts.at(-1).fields.msg,'Hello');
   await click('.captions');

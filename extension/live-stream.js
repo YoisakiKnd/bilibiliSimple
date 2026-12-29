@@ -1,4 +1,4 @@
-// Bilibili's AVC/fMP4 HLS rendition is already segmented for MediaSource.
+// Bilibili's fMP4 HLS rendition is already segmented for MediaSource.
 // No TS/FLV transmuxer, worker, or remote player code on the normal path.
 export function mediaURL(raw,base) {
   const u = new URL(raw,base);
@@ -7,28 +7,50 @@ export function mediaURL(raw,base) {
   u.protocol = 'https:';
   return u.href;
 }
-export function renditions(data) {
+export function restricted(data) {
+  return Boolean(data.is_locked || data.is_hidden || data.is_area_block || data.is_limited || (data.encrypted && !data.pwd_verified));
+}
+export function renditions(data,supported=type=>globalThis.MediaSource?.isTypeSupported(type)) {
   const play = data.playurl_info?.playurl;
-  const sources = new Set(), levels = new Map();
-  let current;
-  if (data.live_status !== 1 || data.is_locked || data.is_hidden || (data.encrypted && !data.pwd_verified)) return null;
+  const candidates = [];
+  if (data.live_status !== 1 || restricted(data)) return null;
   for (const stream of play?.stream || []) for (const format of stream.format || []) {
     if (format.format_name !== 'fmp4') continue;
     for (const codec of format.codec || []) {
-      if (codec.codec_name !== 'avc') continue;
-      current = codec.current_qn;
-      for (const qn of [current,...(codec.accept_qn || [])]) {
-        const label = play.g_qn_desc?.find(q=>q.qn === qn)?.desc;
-        if (qn) levels.set(qn,label || String(qn));
+      if (codec.drm || codec.is_drm) continue;
+      // Only fall back from AVC when the site supplies a concrete codec
+      // string and this browser can actually create the matching buffer.
+      const name = codec.codec_name;
+      const video = codec.video_codecs?.base || '';
+      let type;
+      if (name !== 'avc') {
+        if (!((name === 'hevc' && /^(hvc1|hev1)\.[\w.]+$/.test(video)) ||
+              (name === 'av1' && /^av01\.[\w.]+$/.test(video)))) continue;
+        const audio = codec.audio_codecs?.base || 'mp4a.40.2';
+        if (!/^mp4a\.40\.\d+$/.test(audio)) continue;
+        type = 'video/mp4; codecs="'+video+','+audio+'"';
+        if (!supported(type)) continue;
       }
+      const sources = new Set();
       for (const line of codec.url_info || []) {
         try { sources.add(mediaURL(line.host + codec.base_url + (line.extra || ''))); }
         catch { /* skip unsupported mirrors */ }
       }
+      if (sources.size) candidates.push({codec,type,sources:[...sources]});
     }
   }
-  return {current,levels,sources:[...sources]};
+  const levels = new Map();
+  const choice = candidates.find(v=>v.codec.codec_name === 'avc') || candidates[0];
+  if (!choice) return {levels,sources:[]};
+  const {codec,type,sources} = choice;
+  const current = Number(codec.current_qn);
+  for (const qn of [current,...(codec.accept_qn || []).map(Number)]) {
+    const label = play.g_qn_desc?.find(q=>Number(q.qn) === qn)?.desc;
+    if (Number.isInteger(qn) && qn > 0 && qn <= 99999) levels.set(qn,label || String(qn));
+  }
+  return {current,levels,sources,type,codec:codec.codec_name};
 }
+function denied() { return Object.assign(new Error('此直播需要在原版观看'),{restricted:true}); }
 export function playlist(text,base) {
   let seq = 0, init, target = 2, key = true, cut = false, ended = false;
   const items = [];
@@ -41,9 +63,10 @@ export function playlist(text,base) {
     else if (line.startsWith('#EXT-BILI-AUX:')) key = !line.includes('|N|');
     else if (line === '#EXT-X-DISCONTINUITY') cut = true;
     else if (line === '#EXT-X-ENDLIST') ended = true;
-    else if (line.startsWith('#EXT-X-KEY:') && !line.includes('METHOD=NONE')) throw new Error('请在原版观看此直播');
+    else if (/^#EXT-X-(SESSION-)?KEY:/.test(line) && !/^#EXT-X-KEY:METHOD=NONE$/.test(line)) throw denied();
+    else if (line.startsWith('#EXT-X-BYTERANGE:')) throw new Error('不支持的直播分片');
     else if (line && !line.startsWith('#')) {
-      if (!init || !Number.isSafeInteger(seq)) throw new Error('不支持的直播分片');
+      if (!init || !Number.isSafeInteger(seq) || seq < 0 || items.length >= 1000) throw new Error('不支持的直播分片');
       items.push({seq:seq++,url:mediaURL(line,base),key,cut,init});
       key = true;
       cut = false;
@@ -73,14 +96,19 @@ function until(el,event,signal,run) {
     signal.addEventListener('abort',finish,{once:true});
     el.addEventListener(event,finish);
     el.addEventListener('error',finish);
-    try { run?.(); } catch { finish({type:'error'}); }
+    try { run?.(); } catch (e) { reject(e); finish({type:'error'}); }
   });
 }
-async function read(url,signal,list=false) {
+async function read(url,signal,kind='part') {
   const response = await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',
     signal:AbortSignal.any([signal,AbortSignal.timeout(9000)])});
+  if ([401,403,412,429,451].includes(response.status)) throw denied();
   if (!response.ok) throw new Error('直播线路错误 ' + response.status);
-  return list ? playlist(await response.text(),url) : response.arrayBuffer();
+  const limit = kind === 'part' ? 32*1024*1024 : 1024*1024;
+  if (Number(response.headers.get('content-length')) > limit) throw new Error('直播分片过大');
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > limit) throw new Error('直播分片过大');
+  return kind === 'list' ? playlist(new TextDecoder().decode(bytes),url) : bytes;
 }
 function mime(init) {
   const bytes = new Uint8Array(init);
@@ -99,7 +127,19 @@ export function detach(video) {
   video.removeAttribute('src');
   video.load();
 }
-export async function playLine(video,url,scope,notice) {
+// Seconds of buffered media are observable, unlike encoder-to-glass latency.
+// Hysteresis avoids flipping playback speed on each playlist poll.
+export function catchUp(video,enabled) {
+  const r = video.buffered;
+  if (!r.length) return 0;
+  const end = r.end(r.length-1);
+  const ahead = end-video.currentTime;
+  if (!video.paused && (ahead > (enabled ? 12 : 24) || video.currentTime < r.start(r.length-1)-0.1)) edge(video);
+  if (video.playbackRate === 1.05 && (!enabled || end-video.currentTime <= 3)) video.playbackRate = 1;
+  else if (enabled && !video.paused && video.playbackRate === 1 && end-video.currentTime > 6) video.playbackRate = 1.05;
+  return Math.max(0,end-video.currentTime);
+}
+export async function playLine(video,url,scope,notice,{type,report,paused=false}={}) {
   const controller = new AbortController();
   const signal = AbortSignal.any([scope,controller.signal]);
   const media = new MediaSource();
@@ -116,32 +156,44 @@ export async function playLine(video,url,scope,notice) {
     await until(media,'sourceopen',signal,()=>{ video.src = src; });
     let last,init,buffer,started = false,progressAt = performance.now(),previous = -1;
     while (!signal.aborted) {
-      if (started && video.paused) {
+      const resumed = started && video.paused;
+      if (resumed) {
         clearTimeout(timer);
         await until(video,'play',signal);
         edge(video);
         progressAt = performance.now();
         watchdog();
       }
-      const {items,target,ended} = await read(url,signal,true);
-      if (last == null) {
+      const {items,target,ended} = await read(url,signal,'list');
+      // During a pause polling stops. If the playlist moved past our next
+      // part, continue from a new decodable keyframe on the same mirror.
+      if (last == null || (resumed && items[0].seq > last+1)) {
         const cutoff = Math.max(0,items.length - Math.max(2,Math.ceil(3/target)));
         const start = items.slice(0,cutoff+1).findLast(item=>item.key) || items.find(item=>item.key);
         if (!start) throw new Error('等待直播关键帧');
         last = start.seq - 1;
       }
       for (const part of items) {
+        if (started && video.paused) break;
         if (part.seq <= last) continue;
         if (part.seq !== last+1 || (init && (part.cut || init !== part.init))) throw new Error('直播时间线已切换');
         if (!buffer) {
           init = part.init;
-          const bytes = await read(init,signal);
+          const bytes = await read(init,signal,'init');
           signal.throwIfAborted();
-          buffer = media.addSourceBuffer(mime(bytes));
+          const format = type || mime(bytes);
+          if (!MediaSource.isTypeSupported(format)) throw new Error('浏览器不支持此直播编码');
+          buffer = media.addSourceBuffer(format);
           await until(buffer,'updateend',signal,()=>buffer.appendBuffer(bytes));
         }
         const bytes = await read(part.url,signal);
-        await until(buffer,'updateend',signal,()=>buffer.appendBuffer(bytes));
+        const append = () => until(buffer,'updateend',signal,()=>buffer.appendBuffer(bytes));
+        try { await append(); }
+        catch (error) {
+          if (error.name !== 'QuotaExceededError' || !buffer.buffered.length || video.currentTime-buffer.buffered.start(0) < 5) throw error;
+          await until(buffer,'updateend',signal,()=>buffer.remove(0,video.currentTime-3));
+          await append();
+        }
         last = part.seq;
         watchdog();
         const r = buffer.buffered;
@@ -149,15 +201,23 @@ export async function playLine(video,url,scope,notice) {
         if (!started) {
           started = true;
           video.currentTime = r.start(0)+0.04;
-          video.play().catch(e=>{ if (!signal.aborted && e.name === 'NotAllowedError') notice('点击播放器开始直播'); });
+          if (paused) notice('已暂停 · 点击播放器继续');
+          else video.play().catch(e=>{
+            if (signal.aborted) return;
+            if (e.name === 'NotAllowedError') notice('点击播放器开始直播');
+            else if (e.name !== 'AbortError') stop();
+          });
         }
         const end = r.end(r.length-1);
-        if (!video.paused && (end-video.currentTime > 12 || video.currentTime < r.start(r.length-1)-0.1)) edge(video);
-        if (end-r.start(0) > 32) await until(buffer,'updateend',signal,()=>buffer.remove(0,end-20));
+        const ahead = catchUp(video,localStorage.liveCatchup !== 'off');
+        report?.(ahead);
+        const trim = Math.min(video.currentTime-6,end-16);
+        if (trim-r.start(0) > 8) await until(buffer,'updateend',signal,()=>buffer.remove(0,trim));
         if (video.currentTime !== previous) { progressAt = performance.now(); previous = video.currentTime; }
         if (!video.paused && performance.now()-progressAt > 12000) throw new Error('播放停滞');
       }
-      if (ended) throw new Error('直播流已结束');
+      if (ended) throw Object.assign(new Error('直播流已结束'),{ended:true});
+      if (started && video.paused) continue;
       await delay(Math.max(550,Math.min(3000,target*800)),signal);
     }
     signal.throwIfAborted();

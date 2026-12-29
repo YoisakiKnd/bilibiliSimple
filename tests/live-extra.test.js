@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {rooms,record,sectionParent,hasMore} from '../extension/live-data.js';
+import {renditions,playlist,catchUp} from '../extension/live-stream.js';
+
+test('room lists normalize live search markup, aliases, status and paging',()=>{
+  const rows = rooms([{room_id:3,title:'<em>音乐</em> &amp; <i>生活</i>',user_name:'用户',live_status:0,cover:'https://fake.invalid/a'},
+    {roomid:'3'},{roomId:4},{roomid:0},null]);
+  assert.deepEqual(rows.map(v=>v.roomid),['3','4']);
+  assert.equal(rows[0].title,'音乐 & 生活');
+  assert.equal(rows[0].cover,'');
+  assert.equal(rows[0].live_status,0);
+  const section = link=>sectionParent({module_info:{link}});
+  assert.equal(section('https://live.bilibili.com/p/eden/area-tags?parentAreaId=14&areaId=0'),'14');
+  assert.equal(section('https://example.com/p/?parentAreaId=14'),'');
+  assert.equal(hasMore({numPages:2},1,rows),true);
+  assert.equal(hasMore({has_more:0},2,rows),false);
+  assert.equal(hasMore({total:21},2,rows),false);
+});
+test('only bounded room metadata is remembered, not playback URL, credentials, or current status',t=>{
+  globalThis.localStorage = {};
+  t.after(()=>delete globalThis.localStorage);
+  const row = {roomid:'1',title:'直播',live_status:1,token:'secret',url:'https://unused',cover:'https://i0.hdslb.com/bfs/a.jpg?token=secret'};
+  for (let i=1;i<=82;i++) record('liveHistory',{...row,roomid:String(i)},i);
+  record('liveHistory',{...row,roomid:'21'},100);
+  const data = JSON.parse(localStorage.liveHistory);
+  assert.equal(data.length,80);
+  assert.equal(new Set(data.map(v=>v.roomid)).size,80);
+  assert.equal(data[0].roomid,'21');
+  assert.equal(data[0].at,100);
+  assert.doesNotMatch(localStorage.liveHistory,/secret|unused|live_status/);
+  localStorage.privateMode = 'on';
+  record('liveHistory',row);
+  assert.deepEqual(JSON.parse(localStorage.liveHistory),data);
+  record('liveRooms',row);
+  assert.equal(JSON.parse(localStorage.liveRooms)[0].roomid,'1');
+});
+test('MSE capability gated fallback never selects DRM, FLV, or an unsupported codec',()=>{
+  const codec = {codec_name:'hevc',current_qn:250,base_url:'/index.m3u8',url_info:[{host:'https://a.bilivideo.com'}],video_codecs:{base:'hvc1.1.6.L93.B0'}};
+  const stream = (codec,format_name='fmp4')=>({live_status:1,playurl_info:{playurl:{stream:[{format:[{format_name,codec}]}]}}});
+  assert.deepEqual(renditions(stream([codec]),()=>false).sources,[]);
+  assert.deepEqual(renditions(stream([{...codec,drm:true}]),()=>true).sources,[]);
+  assert.deepEqual(renditions(stream([codec],'flv'),()=>true).sources,[]);
+  assert.match(renditions(stream([codec]),()=>true).type,/hvc1/);
+  assert.equal(renditions(stream([codec,{...codec,codec_name:'avc'}]),()=>true).codec,'avc');
+  assert.equal(renditions({...stream([codec]),is_area_block:true}),null);
+  const raw = '#EXTM3U\n#EXT-X-MAP:URI="init"\n#EXT-X-KEY:METHOD=AES-128,URI="METHOD=NONE"\nsegment';
+  assert.throws(()=>playlist(raw,'https://a.bilivideo.com/live'),{restricted:true});
+});
+test('catchup uses hysteresis, preserves pause and respects user speed',()=>{
+  const video = {buffered:{length:1,start:()=>0,end:()=>30},paused:false,currentTime:22,playbackRate:1};
+  assert.equal(catchUp(video,true),8);
+  assert.equal(video.playbackRate,1.05);
+  video.currentTime = 26;
+  catchUp(video,true);
+  assert.equal(video.playbackRate,1.05);
+  video.currentTime = 27;
+  catchUp(video,true);
+  assert.equal(video.playbackRate,1);
+  video.currentTime = 12;
+  video.paused = true;
+  catchUp(video,true);
+  assert.equal(video.currentTime,12);
+  video.paused = false;
+  catchUp(video,false);
+  assert.equal(video.currentTime,12);
+  assert.equal(catchUp(video,true),2);
+  video.playbackRate = 1.25;
+  video.currentTime = 22;
+  catchUp(video,true);
+  assert.equal(video.playbackRate,1.25);
+});

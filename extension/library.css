@@ -1,0 +1,37 @@
+.library-tools,.library-search { margin-bottom:18px; }
+.library-tools .library-search { margin:0; }
+.library-tools small,.library-subtle,.history-day { color:var(--sub); }
+.library-tools small { margin-inline-end:auto; }
+.library-tools select,.library-search input { max-width:min(100%,245px); }
+.library-tools .field,.library-search .field { font-size:14px; padding:7px 12px; min-height:38px; }
+.library-search { max-width:100%; }
+.library-search input { flex:1; }
+.library-manage { padding:12px 14px; background:var(--soft); border-radius:var(--control); }
+.library-tools label,.library-pick { display:flex; align-items:center; gap:6px; cursor:pointer; }
+.library-tools input[type=checkbox],.library-pick input { accent-color:var(--accent); width:16px; height:16px; margin:0; }
+.library-pick { font-size:13px; color:var(--accent); }
+.library-edit { font-size:13px; margin-top:8px; gap:12px; }
+.library-edit button,.history-remove { color:var(--sub); }
+.library-edit button:hover,.history-remove:hover { color:var(--accent); }
+.history-day { grid-column:1/-1; font-size:15px; font-weight:550; margin-bottom:-12px; }
+.history-audio-row { display:flex; align-items:center; gap:12px; }
+.history-audio-row .audio-entry { flex:1; min-width:0; }
+.history-audio-row .history-remove { font-size:13px; }
+.audio-history .history-day { margin:20px 0 0; }
+.library-alert { color:var(--warning); }
+.library-profile { flex-wrap:wrap; }
+.library-profile > div { min-width:min(100%,190px); }
+.library-collections .card .thumb { background:var(--active); }
+.library-collections .card .thumb:not(:has(img)) { display:grid; place-content:center; color:var(--accent); font-size:18px; }
+.library-dialog .field { width:100%; }
+.library-dialog select { width:100%; }
+.library-profile .library-subtle { font-size:13px; }
+.library-tools .pill[aria-pressed=true] { color:var(--accent); background:var(--active); }
+.library-tools .library-filter { min-width:0; width:min(220px,100%); }
+.library-tools .library-play { margin-left:auto; }
+@media (max-width:580px) {
+  .library-tools .library-filter { width:100%; }
+  .library-profile { padding:14px; gap:10px; }
+  .library-profile > div { min-width:min(100%,140px); }
+  .library-tools .library-play { margin-left:0; }
+}
