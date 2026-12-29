@@ -11,11 +11,14 @@ function paging(r, page, values = {}) {
   if (r.keyword) params.keyword = r.keyword;
   if (r.order) params.order = r.order;
   if (r.folder) params.folder = r.folder;
+  if (r.mid) params.mid = r.mid;
+  if (r.users) params.type = 'bili_user';
+  else if (r.duration) params.duration = r.duration;
   return link(r.name, {...params, ...values});
 }
 function pager(r, data) {
   const bar = el('div','pager');
-  const cursor = r.name === 'following' || (r.name === 'recent' && r.order === 'cloud');
+  const cursor = r.name === 'following' || (r.name === 'space' && r.order !== 'uploads') || (r.name === 'recent' && r.order === 'cloud');
   if (r.page > 1) bar.append(cursor ? button('上一页', () => history.back(),'pill') : anchor('上一页', paging(r, r.page-1),'pill'));
   bar.append(el('span', '', '第 ' + r.page + ' 页'));
   if (data.more) bar.append(anchor('下一页', paging(r, r.page+1, data.offset ? {offset:data.offset} : {}), 'pill next'));
@@ -23,20 +26,27 @@ function pager(r, data) {
 }
 async function feed(r, signal) {
   const heading = el('div','heading');
-  const h1 = el('h1','', r.name === 'search' ? '“' + r.keyword + '” 的视频' : pages[r.name]);
+  const h1 = el('h1','', r.name === 'search' ? '“' + r.keyword + '” 的' + (r.users ? '用户' : '视频') : pages[r.name]);
   heading.append(h1);
   if (r.name === 'home') {
     const refresh = anchor('换一批', paging(r, r.page+1), 'pill');
     refresh.prepend(icon('refresh'));
     heading.append(refresh);
   }
-  if (r.name === 'search') {
+  if (r.name === 'search' && !r.users) {
     const sort = el('select');
     sort.ariaLabel = '排序';
     for (const [key,label] of [['','综合排序'],['click','最多播放'],['pubdate','最新发布'],['stow','最多收藏']]) sort.add(new Option(label, key));
     sort.value = r.order;
     sort.onchange = () => navigate(paging(r, 1, {order:sort.value}));
-    heading.append(sort);
+    const duration = el('select');
+    duration.ariaLabel = '视频时长';
+    for (const [i,label] of ['全部时长','10 分钟以下','10–30 分钟','30–60 分钟','60 分钟以上'].entries()) duration.add(new Option(label,i || ''));
+    duration.value = r.duration;
+    duration.onchange = () => navigate(paging(r,1,{duration:duration.value}));
+    const filters = el('div','actions');
+    filters.append(sort,duration);
+    heading.append(filters);
   }
   const cloud = r.name === 'recent' && r.order === 'cloud';
   const audio = r.name === 'recent' && r.order === 'audio';
@@ -57,6 +67,34 @@ async function feed(r, signal) {
     heading.append(actions);
   }
   main.replaceChildren(heading);
+  if (r.name === 'search') {
+    const types = el('div','sources actions');
+    for (const users of [false,true]) {
+      const params = {keyword:r.keyword};
+      if (users) params.type = 'bili_user';
+      const a = anchor(users ? '用户' : '视频',link('search',params),'pill');
+      if (users === r.users) a.ariaCurrent = 'page';
+      types.append(a);
+    }
+    main.append(types);
+  }
+  if (['space','following','hot'].includes(r.name)) {
+    const options = r.name === 'hot' ? [['','综合热门'],['rank','排行榜'],['weekly','每周必看'],['classic','入站必刷']]
+      : [['','视频动态'],['all','全部动态']];
+    if (r.name === 'space') options.push(['uploads','最新投稿']);
+    const tabs = el('div','sources actions');
+    for (const [key,title] of options) {
+      const tab = anchor(title,link(r.name,{...(r.mid ? {mid:r.mid} : {}),...(key ? {order:key} : {})}),'pill');
+      if (r.order === key) tab.ariaCurrent = 'page';
+      tabs.append(tab);
+    }
+    main.append(tabs);
+  }
+  if (r.users || r.name === 'account' || r.name === 'space' || (r.name === 'following' && r.order === 'all')) {
+    const {community} = await import('./community.js');
+    if (!signal.aborted) await community(main,r,opts,signal,pager,render);
+    return;
+  }
   if (r.name === 'recent') {
     const sources = el('div','sources actions');
     for (const [key,title] of [['','本机视频'],['audio','只听记录'],['cloud','B 站云端']]) {
@@ -88,6 +126,14 @@ async function feed(r, signal) {
   if (signal.aborted || !data) return;
   if (cacheable && !previous) history.replaceState({feed:data},'');
   if (data.native) $('#original').href = data.native;
+  if (data.series) {
+    const select = el('select');
+    select.ariaLabel = '每周必看期数';
+    for (const entry of data.series) select.add(new Option(entry.name || '第 '+entry.number+' 期',entry.number));
+    select.value = data.number;
+    select.onchange = () => navigate(link('hot',{order:'weekly',folder:select.value}));
+    heading.append(select);
+  }
   if (r.name === 'queue' && data.first) {
     const actions = el('div','actions');
     const order = el('select');
@@ -119,7 +165,16 @@ async function feed(r, signal) {
       row.append(icon('listen'),el('strong','',v.title),el('span','','P' + v.p + ' · ' + time(v.t)),el('span','',v.t ? '继续听' : '重新听'));
       return row;
     }));
-  } else grid.replaceChildren(...items.map(v => card(v, opts, r.name === 'queue' ? render : null)));
+  } else {
+    const later = r.name === 'later' && opts.modules.interact !== false ? await import('./interact.js') : null;
+    if (signal.aborted) return;
+    grid.replaceChildren(...items.map((v,index) => {
+      const node = card(v, opts, r.name === 'queue' ? render : null);
+      if (later && v.aid) node.append(later.laterButton(v.aid,signal,render));
+      if (r.name === 'hot' && r.order === 'rank') node.append(el('span','rank',v.rank || index+1));
+      return node;
+    }));
+  }
   if (items.length !== data.items.length) main.append(el('p','notice','本页已过滤 ' + (data.items.length - items.length) + ' 条内容'));
   if (!items.length) {
     const recent = cloud ? '这一页没有可播放的普通投稿。' : audio ? '还没有只听记录。' : '你在轻站看过的视频会出现在这里。';

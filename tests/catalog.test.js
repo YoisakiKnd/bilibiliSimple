@@ -27,6 +27,16 @@ test('external and internal routes keep search, episode and timestamp', () => {
   assert.throws(() => route('#watch?id=bad'));
 });
 
+test('creator pages, user search and duration filters round trip through the public URL', () => {
+  for (const hash of ['#space?mid=42&order=all','#search?keyword=中文&type=bili_user','#search?keyword=abc&duration=3&order=click']) {
+    const r = route(hash);
+    const url = new URL(publicUrl(r));
+    assert.deepEqual(route(url.hash || '#'+url.href),r);
+  }
+  assert.throws(()=>route('#space?mid=bad'));
+  assert.equal(route('#search?duration=55').duration,'');
+});
+
 test('strip search markup and reject promotions, non-video cards and foreign thumbnails', () => {
   const item = {title:'<em class="keyword">Python</em> 入门',duration:'1:04:30',author:'示例',bvid:id};
   const list = playable([item,{...item,goto:'live'},{...item,ad_info:{}}]);

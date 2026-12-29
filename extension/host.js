@@ -1,10 +1,10 @@
 // Runs only in the top document, in the extension's isolated world.
 (() => {
   const watch = /^\/video\/(BV[\da-z]{10}|av\d+)\/?$/i;
-  const local = /^#(home|hot|following|recent|queue|later|fav|settings)(\?|$)/;
+  const local = /^#(home|hot|following|recent|queue|later|fav|settings|space|account)(\?|$)/;
   function supported(url) {
     if (url.searchParams.get('bs_original') === '1') return false;
-    if (url.origin === 'https://search.bilibili.com') return /^\/(all|video)\/?$/.test(url.pathname);
+    if (url.origin === 'https://search.bilibili.com') return /^\/(all|video|upuser)\/?$/.test(url.pathname);
     return url.origin === 'https://www.bilibili.com' && (isHome(url) || watch.test(url.pathname));
   }
   function isHome(url) { return url.pathname === '/' || url.pathname === '/index.html'; }
@@ -92,7 +92,33 @@
     history[replace ? 'replaceState' : 'pushState'](state,'',target.href);
   });
   window.addEventListener('popstate',mount);
+  // Only our extension UI can submit these specific Bilibili forms. Keep
+  // the site's CSRF field here, never in postMessage, storage or a URL.
+  const forms = new Map([
+    ['like','web-interface/archive/like'],['coin','web-interface/coin/add'],
+    ['save','v3/fav/resource/deal'],['follow','relation/modify'],
+    ['later','v2/history/toview/add'],['remove','v2/history/toview/del'],
+    ['comment','v2/reply/add'],['vote','v2/reply/action'],['danmaku','v2/dm/post']
+  ]);
+  async function submit({action,fields}) {
+    const csrf = document.cookie.match(/(?:^|;\s*)bili_jct=([a-f\d]{32})(?:;|$)/i)?.[1];
+    if (!csrf) return {error:'请在原版 B 站登录后再操作'};
+    const response = await fetch('https://api.bilibili.com/x/' + forms.get(action),{
+      method:'POST',credentials:'include',redirect:'error',signal:AbortSignal.timeout(15000),
+      body:new URLSearchParams({...fields,csrf,csrf_token:csrf})
+    });
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    if (result.code !== 0) return {error:result.message || '提交失败，请在原版确认账号状态'};
+    return {ok:true};
+  }
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (message?.type === 'light-submit') {
+      if (sender.id !== chrome.runtime.id || sender.url?.split('#')[0] !== chrome.runtime.getURL('app.html') ||
+          location.hostname !== 'www.bilibili.com' || !forms.has(message.action)) return;
+      submit(message).then(respond,()=>respond({error:'未收到提交结果，请先在原站核对，避免重复操作'}));
+      return true;
+    }
     if (message === 'light-host') {
       respond({manualHome:!!globalThis.lightManualOnly && isHome(url), restoring});
       return;

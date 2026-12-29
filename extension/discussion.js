@@ -1,6 +1,8 @@
 import {request} from './bili.js';
 import {anchor,button,count,el} from './ui.js';
 import {timedText} from './timestamps.js';
+import {link} from './catalog.js';
+import {commentButton, voteButton} from './interact.js';
 
 function picture(src, avatar = false) {
   if (!src) return null;
@@ -37,26 +39,25 @@ function failed(box, error, retry) {
   box.replaceChildren(el('p','reply-note',error.message),button('重试',retry,'pill'));
 }
 
-export function discussion(box, info, video, signal) {
+export function discussion(box, info, video, signal, interactive) {
   const params = {oid:info.aid,type:1};
   const tabs = el('div','reply-sort');
   const content = el('div','replies');
   const hot = button('热门',() => sort(3));
   const recent = button('最新',() => sort(2));
   tabs.append(hot,recent);
+  if (interactive) box.append(commentButton(info.aid,signal));
   box.append(tabs,content);
   let mode, cursors, controller;
 
-  function reply(item, parentSignal, nested = false, pinned = false) {
+  function reply(item, parentSignal, root = null, pinned = false) {
     const row = el('div','reply');
     const user = item.member || {};
     const avatar = picture(user.avatar,true);
     if (avatar) row.append(avatar);
     const text = el('div','reply-body');
     const head = el('div','reply-head');
-    const name = anchor(user.uname || '用户','https://space.bilibili.com/' + Number(item.mid));
-    name.target = '_blank';
-    name.rel = 'noopener';
+    const name = item.mid ? anchor(user.uname || '用户',link('space',{mid:item.mid})) : el('span','','用户');
     head.append(name);
     if (String(info.owner.mid) === String(item.mid)) head.append(el('span','tag','UP'));
     if (pinned) head.append(el('span','tag','置顶'));
@@ -67,10 +68,11 @@ export function discussion(box, info, video, signal) {
     }
     const foot = el('div','reply-meta');
     if (item.ctime) foot.append(el('span','',new Date(item.ctime*1000).toLocaleDateString()));
-    foot.append(el('span','',count(item.like || 0) + ' 赞'));
+    if (interactive) foot.append(voteButton(info.aid,item,parentSignal),commentButton(info.aid,parentSignal,item,root));
+    else foot.append(el('span','',count(item.like || 0) + ' 赞'));
     if (item.up_action?.like) foot.append(el('span','tag','UP 主赞过'));
     text.append(foot);
-    if (!nested && item.rcount > 0) {
+    if (!root && item.rcount > 0) {
       const thread = el('div','thread');
       thread.hidden = true;
       const label = count(item.rcount) + ' 条回复';
@@ -96,7 +98,7 @@ export function discussion(box, info, video, signal) {
           const data = await request('/x/v2/reply/reply',{...params,root:item.rpid_str || item.rpid,pn:index+1,ps:10},scope);
           if (scope.aborted) return;
           const rows = data.replies || [];
-          thread.replaceChildren(...rows.map(r => reply(r,scope,true)));
+          thread.replaceChildren(...rows.map(r => reply(r,scope,item.rpid_str || item.rpid)));
           if (!rows.length) thread.textContent = '暂无可见回复';
           const more = (index+1)*10 < (data.page?.count ?? item.rcount);
           if (index || more) thread.append(pageButtons(index,more,i => {

@@ -9,6 +9,13 @@
 .byline { color:var(--sub); font-size:14px; margin:12px 0; gap:8px 18px; }
 .byline a,.notice a,.time-link { color:var(--accent); font-weight:600; }
 .watch .queue-strip { margin-top:14px; }
+.interactions .pill,.byline .pill { font-size:13px; padding:6px 11px; min-height:32px; }
+.comments>.comment-write { float:right; }
+.comment-write,.comment-like[aria-pressed=true] { color:var(--accent); font-weight:600; }
+.stage-bar select { font-size:12px; min-height:28px; padding:3px; max-width:100px; color:var(--ink); }
+.captions { margin-left:auto; }
+.stage-bar .captions + .stage-wide { margin-left:0; }
+.stage-bar { flex-wrap:wrap; }
 .notice input { width:min(100%,440px); }
 .stage { border-radius:var(--radius); overflow:hidden; background:var(--soft); }
 .viewport { position:relative; aspect-ratio:16/9; max-height:68vh; overflow:hidden; background:#000; }
@@ -26,6 +33,7 @@ body:has(.stage.expanded) { overflow:hidden; }
 .stage-bar .dm-toggle[aria-pressed=true],.stage-bar .dm-config[aria-expanded=true] { background:var(--active); color:var(--accent); }
 .stage-wide { margin-left:auto; }
 .stage.expanded .stage-wide { display:none; }
+.stage.expanded .stage-pip { display:none; }
 .stage.expanded .stage-bar button:hover { color:#67dfbf; }
 .dm-layer { position:absolute; inset:0; overflow:hidden; user-select:none; pointer-events:none; font-weight:650; line-height:1.25; }
 .dm-layer span { position:absolute; left:0; white-space:nowrap; text-shadow:0 1px 3px #000,1px 0 1px #000,-1px 0 1px #000,0 -1px 1px #000; }
@@ -55,9 +63,12 @@ body:has(.stage.expanded) { overflow:hidden; }
 .episode:hover,.episode-page:hover { background:var(--soft); }
 .episode[aria-current=true] { background:var(--active); color:var(--accent); font-weight:600; }
 .episode-page { font-size:13px; width:100%; padding:8px; color:var(--accent); }
+.collection input { width:100%; margin-block:12px; }
+.collection .episode[aria-current] { color:var(--accent); }
 .info p { color:var(--sub); }
 .related { display:grid; gap:16px; }
-.related .card>a { display:grid; grid-template-columns:39% minmax(0,1fr); gap:4px 10px; }
+.related .card { display:grid; grid-template-columns:39% minmax(0,1fr); gap:4px 10px; }
+.related .card>a { display:contents; }
 .related .thumb { grid-row:span 2; border-radius:9px; }
 .related .duration { right:4px; bottom:4px; font-size:11px; }
 .related h3 { margin:0; font-size:14px; }
@@ -91,6 +102,7 @@ body:has(.stage.expanded) { overflow:hidden; }
   .watch-pane { max-height:64vh; }
 }
 @media(max-width:580px) {
+  .stage-bar .stage-pip { display:none; }
   .watch h1 { font-size:18px; }
   .byline { font-size:12px; gap:6px 10px; }
   .track { width:100%; gap:6px; }

@@ -25,7 +25,7 @@ chrome.storage.local.onChanged.addListener(changes => {
 document.body.insertAdjacentHTML('afterbegin', `
   <header>
     <a class="logo" href="#home" aria-label="轻站首页"><svg viewBox="0 0 36 36"><rect x="1" y="1" width="34" height="34" rx="11"/><path d="m14 11 11 7-11 7z"/></svg>轻站</a>
-    <form role="search"><input id="query" type="search" autocomplete="off" placeholder="搜索视频或粘贴 BV 号" aria-label="搜索视频" required><button aria-label="搜索"></button></form>
+    <form role="search"><input id="query" type="search" autocomplete="off" placeholder="搜索视频、用户或粘贴 BV 号" aria-label="搜索视频或用户" required><button aria-label="搜索"></button></form>
     <div class="tools"><a id="original" title="原版 B 站">原版 B 站</a><a href="#settings" title="设置" aria-label="设置"></a></div>
   </header>
   <aside><nav aria-label="主导航"></nav></aside>
@@ -49,10 +49,9 @@ export function navigation(r) {
     }
     if (section.childElementCount > 1) nav.append(section);
   }
-  const login = anchor('账号登录', 'https://passport.bilibili.com/login', 'login');
+  const login = anchor('我的账号', '#account', 'login');
   login.prepend(icon('user'));
-  login.target = '_blank';
-  login.rel = 'noopener';
+  if (r.name === 'account') login.ariaCurrent = 'page';
   nav.append(login);
 }
 $('header form button').append(icon('search'));

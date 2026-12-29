@@ -116,13 +116,14 @@ export function card(v, opts, onRemove) {
     thumb.append(bar);
   }
   const details = el('div', 'meta');
-  details.append(el('span', 'author', v.author));
+  const author = v.mid && v.author ? anchor(v.author,link('space',{mid:v.mid}),'author') : el('span','author',v.author);
+  details.append(author);
   if (v.cloud && v.p > 1) details.append(el('span','','P' + v.p));
   if (v.complete) details.append(el('span','','已看完'));
   else if (v.t) details.append(el('span', '', '上次 ' + time(v.t)));
   else if (v.views != null) details.append(el('span', '', count(v.views) + ' 播放'));
-  a.append(thumb, el('h3','',v.title), details);
-  box.append(a);
+  a.append(thumb, el('h3','',v.title));
+  box.append(a,details);
   if (opts.modules.queue !== false) box.append(saveButton(v, false, onRemove));
   return box;
 }

@@ -47,9 +47,9 @@ export async function library(r, signal) {
       const archive = post.modules?.module_dynamic?.major?.archive;
       if (!validId(archive?.bvid)) continue;
       const author = post.modules.module_author;
-      items.push(normalize({...archive, author:author?.name, pubdate:author?.pub_ts, duration:archive.duration_text}));
+      items.push(normalize({...archive, mid:author?.mid, author:author?.name, pubdate:author?.pub_ts, duration:archive.duration_text}));
     }
-    return {items, more:data.has_more && data.offset, offset:data.offset};
+    return {items, more:data.has_more && !!data.offset && data.offset !== r.offset, offset:data.offset};
   }
   if (r.name === 'later') {
     const data = await request('/x/v2/history/toview/web', {pn:r.page, ps:16}, signal);

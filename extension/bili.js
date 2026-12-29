@@ -6,6 +6,7 @@ export async function request(path, params, signal) {
   if (!response.ok) throw new Error('B 站请求失败（' + response.status + '）');
   const result = await response.json();
   if (result.code === -101) throw new Error('请在原版 B 站登录后重试');
+  if (result.code === -352 || result.code === -799) throw new Error('B 站暂时限制了访问，请稍后再试或切换到原版');
   if (result.code !== 0 || !result.data) throw new Error(result.message || 'B 站暂未返回数据');
   return result.data;
 }

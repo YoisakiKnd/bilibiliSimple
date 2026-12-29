@@ -11,7 +11,20 @@
 h3 { font-size:15px; font-weight:550; line-height:1.5; margin:10px 0 6px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
 .meta { gap:10px; color:var(--sub); font-size:12.5px; white-space:nowrap; }
 .author { text-overflow:ellipsis; overflow:hidden; }
-.meta span + span:before { content:'·'; margin-right:10px; }
+.meta * + span:before { content:'·'; margin-right:10px; }
+.profile,.post { padding:18px; margin-bottom:18px; overflow-wrap:anywhere; }
+.profile { display:flex; gap:16px; align-items:center; }
+.profile div { flex:1; }
+.profile img { border-radius:50%; width:56px; height:56px; }
+.profile small,.post small,.post>.actions a:last-child { color:var(--sub); font-size:13px; }
+.profile p,.post p { margin:9px 0; white-space:pre-wrap; }
+.post>.actions a:first-child,.repost>.actions a:first-child { color:var(--accent); font-weight:600; }
+.post .card { max-width:400px; margin-top:14px; }
+.post-images { display:grid; grid-template-columns:repeat(auto-fill,minmax(125px,1fr)); gap:6px; }
+.post-images img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:9px; }
+.repost { padding:14px; border-radius:10px; background:var(--soft); margin-top:12px; }
+.card .rank { position:absolute; top:8px; left:8px; background:var(--accent); color:var(--paper); font-weight:650; padding:1px 9px; border-radius:6px; pointer-events:none; }
+.card .watch-later { font-size:13px; padding:3px 8px; min-height:26px; margin-top:6px; }
 .save { display:grid; place-items:center; position:absolute; top:9px; right:9px; width:32px; height:32px; background:#13201eca; color:white; border-radius:9px; opacity:0; }
 .card:hover .save,.save:focus-visible,.save[aria-pressed=true] { opacity:1; }
 .save[aria-pressed=true],.save:hover { background:var(--accent); color:var(--paper); }
@@ -21,6 +34,14 @@ h3 { font-size:15px; font-weight:550; line-height:1.5; margin:10px 0 6px; displa
 .empty p { margin:12px 0 22px; }
 .empty .pill { display:inline-flex; margin:4px; }
 .notice:not(:empty) { margin-top:12px; color:var(--sub); }
+.confirm-action { width:min(92vw,420px); padding:22px; color:var(--ink); }
+.confirm-action::backdrop { background:#06120f73; }
+.confirm-action .actions { margin-top:18px; justify-content:flex-end; }
+.confirm-fields { display:grid; gap:12px; margin-top:16px; max-height:54vh; overflow:auto; overflow-wrap:anywhere; }
+.confirm-fields label { display:flex; align-items:center; gap:8px; cursor:pointer; }
+.confirm-fields input[type=checkbox] { accent-color:var(--accent); }
+.confirm-fields textarea { resize:vertical; }
+.confirm-fields small { color:var(--warning); }
 .sources { margin:0 0 22px; }
 .sources .pill[aria-current=page] { background:var(--active); color:var(--accent); border-color:var(--active); }
 .sources small { color:var(--sub); }

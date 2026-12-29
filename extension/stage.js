@@ -91,6 +91,17 @@ export function stage(video, cid, enabled, signal) {
   wide.prepend(icon('wide'));
   wide.ariaPressed = 'false';
   bar.append(wide);
+  if (document.pictureInPictureEnabled && video.requestPictureInPicture) {
+    const pip = button('画中画', async () => {
+      try {
+        if (document.pictureInPictureElement === video) await document.exitPictureInPicture();
+        else await video.requestPictureInPicture();
+      } catch { toast('当前视频无法进入画中画'); }
+    },'stage-pip');
+    video.addEventListener('enterpictureinpicture',()=>{pip.textContent='退出画中画';},{signal});
+    video.addEventListener('leavepictureinpicture',()=>{pip.textContent='画中画';},{signal});
+    bar.append(pip);
+  }
   const host = location.ancestorOrigins[0];
   const fullscreen = active => parent.postMessage({type:'light-full',active},host);
   const full = button('', async () => {
@@ -114,7 +125,19 @@ export function stage(video, cid, enabled, signal) {
     signal.addEventListener('abort',() => { if (root.classList.contains('expanded')) fullscreen(false); },{once:true});
   } else document.addEventListener('fullscreenchange',() => sync(document.fullscreenElement === root),{signal});
   document.addEventListener('keydown',e => {
-    if (e.repeat || e.altKey || e.metaKey || e.ctrlKey || e.target.matches('input,textarea,select,[contenteditable]')) return;
+    if (e.altKey || e.metaKey || e.ctrlKey || document.querySelector('dialog[open]') || e.target.matches('input,textarea,select,[contenteditable]')) return;
+    if (e.target === document.body && Number.isFinite(video.duration)) {
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        e.preventDefault();
+        video.currentTime = Math.max(0,Math.min(video.duration, video.currentTime + (e.code === 'ArrowRight' ? 5 : -5)));
+      }
+      if (!e.repeat && e.code === 'Space') {
+        e.preventDefault();
+        if (video.paused) video.play().catch(()=>{});
+        else video.pause();
+      }
+    }
+    if (e.repeat) return;
     if (e.code === 'KeyD') toggle?.click();
     if (e.code === 'KeyF') full.click();
   },{signal});

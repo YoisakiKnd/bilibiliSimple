@@ -19,10 +19,14 @@ export function route(hash) {
   if (url.hostname === 'search.bilibili.com') name = 'search';
   if (!Object.hasOwn(pages, name)) name = 'home';
   if (name === 'watch' && !validId(q.get('id'))) throw new Error('视频编号无效');
+  if (name === 'space' && !/^[1-9][0-9]{0,19}$/.test(q.get('mid'))) throw new Error('UP 主编号无效');
   const cloud = name === 'recent' && q.get('order') === 'cloud';
   return {name, id:q.get('id'), p:positive(q.get('p')), t:Math.max(0, Number(q.get('t')) || 0),
     page:cloud && !q.has('offset') ? 1 : positive(q.get('page')), keyword:q.get('keyword') || '', order:q.get('order') || '',
     fromCloud:name === 'watch' && q.get('resume') === 'cloud',
+    mid:name === 'space' ? q.get('mid') : '',
+    users:name === 'search' && (url.pathname === '/upuser' || url.pathname === '/upuser/' || q.get('type') === 'bili_user'),
+    duration:name === 'search' && /^[1-4]$/.test(q.get('duration')) ? q.get('duration') : '',
     folder:q.get('folder') || '', offset:q.get('offset') || '',
     list:name === 'watch' && ['newest','oldest'].includes(q.get('list')) ? q.get('list') : ''};
 }
@@ -38,7 +42,8 @@ export function publicUrl(r, audio = false) {
     if (audio) url.hash = 'listen';
   } else if (r.name === 'search') {
     url.hostname = 'search.bilibili.com';
-    url.pathname = '/all';
+    url.pathname = r.users ? '/upuser' : '/all';
+    if (r.duration && !r.users) url.searchParams.set('duration',r.duration);
     url.searchParams.set('keyword',r.keyword || '');
     if (r.page > 1) url.searchParams.set('page',r.page);
     if (r.order) url.searchParams.set('order',r.order);
@@ -50,7 +55,7 @@ export function publicUrl(r, audio = false) {
       return url.href;
     }
     if (r.page > 1) extra.page = r.page;
-    for (const key of ['folder','offset','order']) if (r[key]) extra[key] = r[key];
+    for (const key of ['folder','offset','order','mid']) if (r[key]) extra[key] = r[key];
     url.hash = link(r.name,extra);
   }
   return url.href;
@@ -58,8 +63,9 @@ export function publicUrl(r, audio = false) {
 export function original(r) {
   const url = new URL({
     hot:'https://www.bilibili.com/v/popular/all/', following:'https://t.bilibili.com/',
-    search:'https://search.bilibili.com/all', later:'https://www.bilibili.com/watchlater/',
+    search:'https://search.bilibili.com/' + (r.users ? 'upuser' : 'all'), later:'https://www.bilibili.com/watchlater/',
     recent:'https://www.bilibili.com/account/history',
+    account:'https://account.bilibili.com/',space:'https://space.bilibili.com/' + r.mid,
     watch:'https://www.bilibili.com/video/' + r.id + '/'
   }[r.name] || 'https://www.bilibili.com/');
   if (r.name === 'watch') {
@@ -85,6 +91,7 @@ export function normalize(v) {
   const seconds = typeof v.duration === 'string' ? v.duration.split(':').reduce((s,n) => s*60 + Number(n), 0) : v.duration;
   return {
     id: v.bvid || v.bv_id, title: (v.title || '').replace(/<\/?em\b[^>]*>/gi, '').replaceAll('&amp;', '&'),
+    aid:v.aid, mid:v.owner?.mid || v.upper?.mid || v.mid,
     author: v.owner?.name || v.upper?.name || v.author || '', pic:v.pic || v.cover,
     duration: seconds, views:v.stat?.view ?? v.cnt_info?.play ?? v.play, date:v.pubdate
   };
@@ -109,11 +116,29 @@ export async function browse(r, signal) {
     return {items:playable(data.item || []), more:true};
   }
   if (name === 'hot') {
+    if (['rank','classic','weekly'].includes(order)) {
+      const extra = {};
+      let data;
+      if (order === 'weekly') {
+        const {list} = await request('/x/web-interface/popular/series/list',{},signal);
+        if (!list?.length) throw new Error('暂无每周必看');
+        extra.series = list;
+        extra.number = (list.find(v=>String(v.number)===r.folder) || list[0]).number;
+        data = await request('/x/web-interface/popular/series/one',{number:extra.number},signal);
+      } else data = order === 'rank'
+        ? await request('/x/web-interface/ranking/v2',{rid:0,type:'all'},signal)
+        : await request('/x/web-interface/popular/precious',{},signal);
+      const items = playable(data.list || []);
+      const start = (page-1)*20;
+      return {...extra,items:items.slice(start,start+20).map((v,i)=>({...v,rank:start+i+1})),more:items.length > start+20};
+    }
     const data = await request('/x/web-interface/popular', {pn:page, ps:16}, signal);
     return {items:playable(data.list || []), more:!data.no_more};
   }
   if (name === 'search') {
-    const data = await request('/x/web-interface/search/type', {search_type:'video', keyword, page, order}, signal);
+    const params = {search_type:'video',keyword,page,order};
+    if (r.duration) params.duration = r.duration;
+    const data = await request('/x/web-interface/search/type', params, signal);
     return {items:playable(data.result || []), more:page < data.numPages};
   }
   const {library} = await import('./library.js');
