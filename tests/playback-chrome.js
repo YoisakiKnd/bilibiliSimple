@@ -27,11 +27,16 @@ try {
 let version = 0, expire = -1, broken = false, restricted = false, held;
 const first = 'BV0000000001', second = 'BV0000000002';
 const cdn = 'https://test.bilivideo.com/';
+const mcdn = 'https://xy61x164x142x107xy.mcdn.bilivideo.cn:8082/';
+const solseed = 'https://upos-lcdn-cqgl01.solseed.cn/';
+const edge = 'https://b-baaa4h930.edge.mountaintoys.cn:4483/';
+let route = cdn;
+const mirrors = [];
 function track(kind,id,bandwidth) {
   const b = media[kind];
   const i = b.indexOf('sidx')-4;
   assert(i > 0);
-  const url = cdn+kind+'/'+id+'?v='+version;
+  const url = route+kind+'/'+id+'?v='+version;
   return {id,bandwidth,base_url:url,backup_url:[url+'&backup=1'],
     codecs:kind === 'audio' ? 'mp4a.40.2' : 'avc1.'+b.toString('hex',b.indexOf('avcC')+5,b.indexOf('avcC')+8),
     segment_base:{initialization:'0-'+(i-1),index_range:i+'-'+(i+b.readUInt32BE(i)-1)}};
@@ -75,11 +80,15 @@ try {
     if (u.pathname.endsWith('/playurl')) {
       version++;
       if (restricted) return req.respond({status:412});
-      if (q.get('fnval') === '1') return json({format:'mp4',quality:64,durl:[{url:cdn+'mp4'}]});
+      if (q.get('fnval') === '1') return json({format:'mp4',quality:64,durl:[{url:route+'mp4'}]});
       return json({accept_quality:[120,80,64],dash:{video:[track('video',80,200000),track('video',64,100000)],
         audio:[track('audio',30280,192000),track('audio',30216,64000)]}});
     }
-    if (u.origin+'/' !== cdn) return json({});
+    if (u.hostname === 'api.bilibili.com') return json({});
+    if (u.origin+'/' !== cdn) {
+      mirrors.push([u.origin+'/',req.resourceType()]);
+      if (u.origin+'/' === edge || u.origin+'/' !== route) return req.abort('blockedbyclient');
+    }
     const kind = u.pathname.split('/')[1], b = media[kind];
     if (kind === 'video' && q.get('v') === String(expire)) return req.respond({status:403});
     if (kind === 'video' && !q.get('backup')) return req.respond({status:503});
@@ -188,6 +197,27 @@ try {
     await switchPaused(()=>p.click('.watch-reconnect'));
     assert(await p.$eval('video',v=>v.currentSrc.endsWith('/mp4')));
     broken = false;
+    // A real playurl shape: all DASH addresses require other host access,
+    // but the returned single MP4 is playable by the native element.
+    route = solseed;
+    await switchPaused(()=>p.click('.watch-reconnect'));
+    assert(await p.$eval('video',(v,cdn)=>v.currentSrc===cdn+'mp4',solseed));
+    assert(mirrors.length && mirrors.every(([origin,type])=>origin===solseed && type==='media'));
+    route = mcdn;
+    await switchPaused(()=>p.click('.watch-reconnect'));
+    assert(await p.$eval('video',v=>v.currentSrc.startsWith('blob:')));
+    assert(mirrors.some(([origin,type])=>origin===mcdn && type==='fetch'));
+    route = 'https://upos-lcdn-cqgl01.solseed.cn.invalid/';
+    await p.click('.watch-reconnect');
+    await p.waitForSelector('.video-retry');
+    assert.match(await p.$eval('.notice',n=>n.textContent),/地址/);
+    assert(!mirrors.some(([origin])=>origin===route));
+    route = edge;
+    await p.click('.video-retry');
+    await p.waitForSelector('.video-retry');
+    assert.match(await p.$eval('.notice',n=>n.textContent),/线路/);
+    assert.deepEqual(mirrors.filter(([origin])=>origin===edge),[[edge,'media']]);
+    route = cdn;
     restricted = true;
     const beforeRestriction = version;
     await p.click('.watch-reconnect');

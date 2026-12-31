@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Bilibili Simple · 轻站",
   "description": "轻量 B 站前端：日常视频、直播、搜索、动态和个人片库。按需开启字幕、弹幕、评论和只听模式。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minimum_chrome_version": "123",
   "icons": {"16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png"},
   "action": { "default_title": "打开轻站 · 在原版视频页点击可切换只听" },

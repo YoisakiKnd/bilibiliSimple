@@ -14,7 +14,7 @@ const {version} = JSON.parse(readFileSync(join(root, 'package.json')));
 const filename = 'Bilibili-Simple-' + version + '.zip';
 const archive = readFileSync(join(root, filename));
 
-// Both released manifests (5cf68eb, 3cbc5bb) share these installer inputs.
+// Released manifests (0.7.0, 0.8.0, 1.0.0) share these installer inputs.
 // Do not derive them from the new package: that would mask permission changes.
 const legacy = {
   name: 'Bilibili Simple · 轻站', minimum_chrome_version: '123', manifest_version: 3,
@@ -29,7 +29,7 @@ const legacy = {
   }
 };
 
-for (const from of ['0.7.0', '0.8.0']) {
+for (const from of ['0.7.0', '0.8.0', '1.0.0']) {
   test('release ZIP unpacks from ' + from + ' without changing permissions or losing files', async () => {
     const files = await unpack(Uint8Array.from(archive).buffer, {...legacy, version: from}, version);
     const manifest = JSON.parse(Buffer.from(files.get('manifest.json')));

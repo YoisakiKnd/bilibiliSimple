@@ -1,19 +1,29 @@
 // Never infer entitlement from accept_quality: only returned, playable tracks
-// are selectable. Leave the signed CDN URLs and their order intact.
-export function sources(track) {
+// are selectable. Keep the signatures and prefer conventional CDN mirrors.
+export function sources(track,format = 'dash') {
   const backups = track.backupUrl || track.backup_url;
-  const urls = new Set();
+  const regular = new Set(), alternate = new Set();
   for (const raw of [track.baseUrl || track.base_url || track.url,...(Array.isArray(backups) ? backups : [])]) {
     try {
       const url = new URL(raw);
-      if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.port ||
-          !/^[a-z0-9.-]+\.bilivideo\.(com|cn|net)$/.test(url.hostname)) continue;
-      url.protocol = 'https:';
-      urls.add(url.href);
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password) continue;
+      if (!url.port && /^[a-z0-9.-]+\.bilivideo\.(com|cn|net)$/.test(url.hostname)) {
+        url.protocol = 'https:';
+        regular.add(url.href);
+      } else if (url.protocol === 'https:' && alternate.size < 3) {
+        const edgePort = url.port === '8082' || url.port === '4483';
+        // Only bilivideo is covered by host_permissions for DASH fetches.
+        // Additional playurl.durl mirrors are native video.src targets only.
+        const mcdn = edgePort && /^[a-z0-9-]+\.mcdn\.bilivideo\.cn$/.test(url.hostname);
+        const native = format === 'mp4' && (
+          (!url.port && /^upos-[a-z0-9-]+\.solseed\.cn$/.test(url.hostname)) ||
+          (edgePort && /^[a-z0-9-]+\.edge\.mountaintoys\.cn$/.test(url.hostname)));
+        if (mcdn || native) alternate.add(url.href);
+      }
     } catch { /* an invalid primary need not discard a valid backup */ }
-    if (urls.size === 3) break;
+    if (regular.size === 3) break;
   }
-  return [...urls];
+  return [...regular,...alternate].slice(0,3);
 }
 
 const qualityNames = {6:'240P',16:'360P',32:'480P',64:'720P',74:'720P 60帧',80:'1080P',

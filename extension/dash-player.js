@@ -27,7 +27,8 @@ export function player(video,{id,cid,route,start,quality,audio,codec,speed,note,
     quality.disabled = !quality.length;
     audio.disabled = !audio.length;
     codec.disabled = false;
-    const retry = button('重新连接',()=>connect(),'pill video-retry');
+    const failed = task;
+    const retry = button('重新连接',()=>{if (task === failed) connect();},'pill video-retry');
     note.replaceChildren(message+' ',retry,' ',anchor('用原版播放 ↗',original({...route,t:at})));
   }
   function levels(data,ids,current) {
@@ -40,7 +41,7 @@ export function player(video,{id,cid,route,start,quality,audio,codec,speed,note,
     const clear = () => clearTimeout(timeout);
     const waiting = () => {
       clear();
-      timeout = setTimeout(()=>recover(new Error('缓冲超时')),30000);
+      timeout = setTimeout(()=>recover(new DOMException('缓冲超时','TimeoutError')),30000);
     };
     signal.addEventListener('abort',clear,{once:true});
     video.addEventListener('error',()=>recover(video.error || new Error('无法播放')),{signal});
@@ -66,18 +67,20 @@ export function player(video,{id,cid,route,start,quality,audio,codec,speed,note,
     waiting();
   }
   function mp4(data,qn,renewed) {
+    audio.replaceChildren();
+    format.textContent = 'MP4';
     if (data.durl?.length !== 1 || !data.format?.includes('mp4')) return unavailable('没有可用的单文件 MP4。');
-    const urls = sources(data.durl[0]);
-    if (!urls.length) return unavailable('视频流不可用。');
+    const urls = sources(data.durl[0],'mp4');
+    if (!urls.length) return unavailable('暂不支持 B 站返回的 MP4 播放地址。');
     const current = Number(data.quality) || qn;
     const offered = Array.isArray(data.accept_quality) ? data.accept_quality.filter(q=>[6,16,32,64,80].includes(q)) : [];
     levels(data,[...offered,current],current);
-    audio.replaceChildren();
-    format.textContent = 'MP4';
     const hint = current === qn ? '' : '按 B 站实际可用清晰度播放';
     function next() {
+      const {signal} = task;
       const url = urls.shift();
       load(hint,error=>{
+        if (signal.aborted) return;
         const deadline = Number(new URL(url).searchParams.get('deadline'));
         if (urls.length) {
           detach();
@@ -85,7 +88,9 @@ export function player(video,{id,cid,route,start,quality,audio,codec,speed,note,
           next();
         } else if (!renewed && (error.code === MediaError.MEDIA_ERR_NETWORK || (deadline && deadline*1000 < Date.now()))) {
           connect(true,true);
-        } else unavailable('视频流不可用。');
+        } else if (error.name === 'TimeoutError') unavailable('视频线路连接超时，请检查网络。');
+        else if (error.code === MediaError.MEDIA_ERR_DECODE) unavailable('浏览器无法解码视频，请尝试其他清晰度或编码。');
+        else unavailable('MP4 播放线路均不可用，请检查网络或内容拦截设置。');
       });
       video.src = url;
     }
